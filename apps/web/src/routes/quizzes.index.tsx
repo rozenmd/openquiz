@@ -4,7 +4,7 @@ import { QuizLoading, QuizLoadError } from '../features/quizzes/screens'
 import { listQuizzes } from '../server/openquiz'
 
 export const Route = createFileRoute('/quizzes/')({
-  head: () => ({ meta: [{ title: 'Your quizzes · OpenQuiz' }] }),
+  head: () => ({ meta: [{ title: 'Your quizzes · openquiz' }] }),
   loader: { handler: () => listQuizzes(), staleReloadMode: 'blocking' },
   preloadStaleTime: 0,
   pendingMs: 200,
