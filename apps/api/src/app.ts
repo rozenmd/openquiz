@@ -2,8 +2,9 @@ import type { HealthResponse } from '@openquiz/shared'
 import { Effect } from 'effect'
 import { Hono } from 'hono'
 import type { ApiEnv } from './env'
-import { createRoomsRouter } from './rooms/router'
+import { createGamesRouter, createRoomsRouter } from './rooms/router'
 import type { AppRuntime } from './runtime'
+import { createQuizzesRouter } from './quizzes/router'
 import { HealthService } from './services/health'
 
 /**
@@ -38,7 +39,9 @@ export function createApp(runtime: AppRuntime) {
     return c.json(result.health satisfies HealthResponse)
   })
 
-  app.route('/rooms', createRoomsRouter(runtime))
+  app.route('/quizzes', createQuizzesRouter(runtime))
+  app.route('/games', createGamesRouter(runtime))
+  app.route('/rooms', createRoomsRouter())
 
   return app
 }

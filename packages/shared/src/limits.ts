@@ -49,6 +49,9 @@ export const JOIN_CODE_ATTEMPTS = 8
 /** Host keys are opaque secrets; 32 bytes is 256 bits of entropy. */
 export const HOST_KEY_BYTES = 32
 
+/** Host keys travel as lowercase hex, which is what `generateHostKey` returns. */
+export const HOST_KEY_REGEX = /^[0-9a-f]{64}$/
+
 /** Rejoin tokens are opaque secrets of the same size as host keys. */
 export const PLAYER_TOKEN_BYTES = 32
 
