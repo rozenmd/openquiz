@@ -1,6 +1,7 @@
 import type { GameStatus, Quiz, RoomInitResult } from '@openquiz/shared'
 import {
   JOIN_CODE_ATTEMPTS,
+  MAX_PLAYERS_PER_ROOM,
   RoomInitResultSchema,
   generateJoinCode,
   hashHostKey,
@@ -109,16 +110,19 @@ const createRoomForQuiz = Effect.fnUntraced(function* (
     )
 
     if (result.ok) {
-      // Report exactly what the room persisted rather than rebuilding a status
-      // the room itself might disagree with.
-      const status = yield* callPromise(() => stub.getStatus())
-      if (status === null) {
-        return yield* new ApiServiceError({
-          code: 'internal',
-          message: 'the game room was initialised but has no status',
-        })
-      }
-      return status
+      // `initRoom` has already persisted the lobby with exactly this quiz
+      // snapshot and no players, so the initial status is determined here.
+      // A follow-up `getStatus` RPC could fail after the room exists and leave
+      // a live room whose join code never reached the host.
+      return {
+        joinCode,
+        phase: 'lobby',
+        quizTitle: quiz.title,
+        questionCount: quiz.questions.length,
+        playerCount: 0,
+        maxPlayers: MAX_PLAYERS_PER_ROOM,
+        canJoin: true,
+      } satisfies GameStatus
     }
 
     if (result.code !== 'game_already_live') {

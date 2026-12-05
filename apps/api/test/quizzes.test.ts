@@ -237,6 +237,18 @@ describe('quiz validation', () => {
     ['a title shorter than the minimum', quizPayload({ title: '' })],
     ['a title longer than the maximum', quizPayload({ title: 'x'.repeat(101) })],
     ['a title with surrounding whitespace', quizPayload({ title: ' Solar system' })],
+    [
+      'a title with an unpaired UTF-16 surrogate',
+      quizPayload({ title: `${'x'.repeat(99)}\ud800` }),
+    ],
+    [
+      'a question text with an unpaired UTF-16 surrogate',
+      quizPayload({ questions: [question({ text: 'Question \ud800' })] }),
+    ],
+    [
+      'a choice text with an unpaired UTF-16 surrogate',
+      quizPayload({ questions: [question({ choices: ['Mercury', 'Venus \udfff'] })] }),
+    ],
     ['no questions', quizPayload({ questions: [] })],
     [
       'more than the maximum number of questions',
@@ -312,6 +324,22 @@ describe('quiz validation', () => {
 
     const result = await stub.createQuiz(input)
     expect(result).toMatchObject({ ok: false, code: 'invalid_request' })
+
+    const surrogateInput: QuizInput = {
+      title: 'Valid title',
+      questions: [
+        {
+          text: 'Valid question',
+          choices: ['a', 'b'],
+          correctChoiceIndex: 0,
+          timeLimitSeconds: 20,
+        },
+      ],
+    }
+    Reflect.set(surrogateInput, 'title', `${'x'.repeat(99)}\ud800`)
+
+    const surrogateResult = await stub.createQuiz(surrogateInput)
+    expect(surrogateResult).toMatchObject({ ok: false, code: 'invalid_request' })
 
     const missing = await stub.getQuiz('not-a-quiz')
     expect(missing).toEqual({ ok: true, value: null })
