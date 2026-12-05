@@ -1,3 +1,4 @@
+import { CheckCircleIcon, CursorArrowRaysIcon, XCircleIcon } from '@heroicons/react/20/solid'
 import type { SVGProps } from 'react'
 import { cn } from './cn'
 
@@ -22,27 +23,26 @@ export type AnswerTilesProps = {
   className?: string
 }
 
-const TILE_COLOURS = ['bg-tile-coral', 'bg-tile-amber', 'bg-tile-teal', 'bg-tile-violet'] as const
+const TILE_COLOURS = [
+  'bg-tile-coral text-on-coral',
+  'bg-tile-amber text-on-amber',
+  'bg-tile-teal text-on-teal',
+  'bg-tile-violet text-on-violet',
+] as const
 
-const STATE_CLASSES: Record<AnswerTileState, string> = {
-  idle: '',
-  selected: 'ring-4 ring-ink ring-offset-4 ring-offset-canvas',
-  correct: 'ring-4 ring-success ring-offset-4 ring-offset-canvas',
-  wrong: 'ring-4 ring-danger ring-offset-4 ring-offset-canvas',
-  muted: '',
-}
-
-const STATE_TEXT: Partial<Record<AnswerTileState, string>> = {
-  correct: 'Correct answer',
-  wrong: 'Your answer, incorrect',
-  selected: 'Selected',
-}
-
-const STATE_ICONS: Partial<Record<AnswerTileState, typeof SparkIcon>> = {
-  correct: CheckIcon,
-  wrong: CrossIcon,
-  selected: DotIcon,
-}
+const FEEDBACK = {
+  correct: {
+    icon: CheckCircleIcon,
+    text: 'Correct answer',
+    colour: 'bg-success-soft text-success-ink',
+  },
+  wrong: {
+    icon: XCircleIcon,
+    text: 'Your answer, incorrect',
+    colour: 'bg-danger-soft text-danger-ink',
+  },
+  selected: { icon: CursorArrowRaysIcon, text: 'Selected', colour: 'bg-brand text-brand-ink' },
+} as const
 
 function SparkIcon({ className }: SVGProps<SVGSVGElement>) {
   return (
@@ -78,36 +78,6 @@ function SquareIcon({ className }: SVGProps<SVGSVGElement>) {
 
 const TILE_ICONS = [SparkIcon, RingIcon, TriangleIcon, SquareIcon] as const
 
-function CheckIcon({ className }: SVGProps<SVGSVGElement>) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
-      <path
-        d="m20 6-11 11-5-5"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-function CrossIcon({ className }: SVGProps<SVGSVGElement>) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
-      <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function DotIcon({ className }: SVGProps<SVGSVGElement>) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
-      <circle cx="12" cy="12" r="5" />
-    </svg>
-  )
-}
-
 function stateFor(
   choiceId: string,
   selectedId: string | null | undefined,
@@ -136,35 +106,38 @@ type TileContentProps = {
 
 function TileContent({ choice, index, state, layout, count }: TileContentProps) {
   const Icon = TILE_ICONS[index % TILE_ICONS.length] ?? SparkIcon
-  const StateIcon = STATE_ICONS[state] ?? null
-  const hiddenState = STATE_TEXT[state]
-  const compact = layout === 'phone'
+  const feedback = state === 'idle' || state === 'muted' ? null : FEEDBACK[state]
 
   return (
     <>
-      <span
-        className={cn(
-          'grid shrink-0 place-items-center rounded-xl bg-white/15',
-          compact ? 'size-9' : 'size-10',
+      <span className="flex w-full flex-wrap items-center justify-between gap-2">
+        <Icon className={cn('size-10 shrink-0', layout === 'host' && '@lg:size-16')} />
+        {count !== undefined && (
+          <span className="font-mono text-body font-bold tabular-nums">
+            {count}
+            <span className="sr-only"> answers</span>
+          </span>
         )}
-      >
-        {StateIcon === null ? <Icon className="size-5" /> : <StateIcon className="size-5" />}
       </span>
       <span
         className={cn(
-          'min-w-0 flex-1 font-bold leading-tight break-words',
-          layout === 'host' ? 'text-heading md:text-title' : 'text-body',
+          'w-full font-bold leading-tight wrap-anywhere',
+          layout === 'host' ? 'text-heading @lg:text-title' : 'text-body',
         )}
       >
         {choice.label}
       </span>
-      {count === undefined ? null : (
-        <span className="rounded-pill bg-black/25 px-2.5 py-1 font-mono text-small tabular-nums">
-          {count}
-          <span className="sr-only"> answers</span>
+      {feedback !== null && (
+        <span
+          className={cn(
+            'inline-flex max-w-full items-start gap-1 rounded-lg px-2 py-1 text-small font-semibold',
+            feedback.colour,
+          )}
+        >
+          <feedback.icon aria-hidden="true" className="size-5 shrink-0" />
+          <span className="min-w-0 wrap-anywhere">{feedback.text}</span>
         </span>
       )}
-      {hiddenState === undefined ? null : <span className="sr-only">{hiddenState}</span>}
     </>
   )
 }
@@ -188,68 +161,50 @@ export function AnswerTiles({
   const interactive = onSelect !== undefined
 
   return (
-    <ul
-      aria-label={label}
-      className={cn(
-        'grid gap-3',
-        layout === 'host' ? 'grid-cols-1 md:grid-cols-2 md:gap-4' : 'grid-cols-2',
-        className,
-      )}
-    >
-      {choices.map((choice, index) => {
-        const state = stateFor(choice.id, selectedId, correctId)
-        const colour = TILE_COLOURS[index % TILE_COLOURS.length] ?? TILE_COLOURS[0]
-
-        return (
-          <li
-            key={choice.id}
-            className={cn('flex', layout === 'host' ? 'min-h-32 md:min-h-40' : 'min-h-24')}
-          >
-            {interactive ? (
-              <button
-                type="button"
-                aria-pressed={choice.id === selectedId}
-                disabled={disabled}
-                onClick={() => onSelect(choice.id)}
-                className={cn(
-                  'flex w-full items-center rounded-tile text-left text-on-tile shadow-card',
-                  layout === 'host' ? 'gap-3 p-4' : 'gap-2.5 p-3',
-                  'transition-[filter,opacity,transform] duration-150 ease-snap',
-                  'enabled:cursor-pointer enabled:hover:brightness-110 enabled:active:translate-y-px',
-                  'disabled:cursor-not-allowed disabled:shadow-none disabled:brightness-90',
-                  colour,
-                  STATE_CLASSES[state],
-                )}
-              >
-                <TileContent
-                  choice={choice}
-                  index={index}
-                  state={state}
-                  layout={layout}
-                  count={counts?.[choice.id]}
-                />
-              </button>
-            ) : (
-              <div
-                className={cn(
-                  'flex w-full items-center rounded-tile text-on-tile shadow-card',
-                  layout === 'host' ? 'gap-3 p-4' : 'gap-2.5 p-3',
-                  colour,
-                  STATE_CLASSES[state],
-                )}
-              >
-                <TileContent
-                  choice={choice}
-                  index={index}
-                  state={state}
-                  layout={layout}
-                  count={counts?.[choice.id]}
-                />
-              </div>
-            )}
-          </li>
-        )
-      })}
-    </ul>
+    <div className={cn('@container', className)}>
+      <ul
+        role="list"
+        aria-label={label}
+        className={cn(
+          'grid auto-rows-fr gap-3',
+          layout === 'host' ? '@md:grid-cols-2 @md:gap-4' : '@xs:grid-cols-2',
+        )}
+      >
+        {choices.map((choice, index) => {
+          const state = stateFor(choice.id, selectedId, correctId)
+          const tileClass = cn(
+            'flex w-full min-w-0 flex-col items-start justify-center gap-2 rounded-tile p-3 text-left',
+            layout === 'host' ? 'min-h-28 @lg:min-h-40 @lg:gap-4 @lg:p-5' : 'min-h-28',
+            TILE_COLOURS[index % TILE_COLOURS.length],
+          )
+          const content = (
+            <TileContent
+              choice={choice}
+              index={index}
+              state={state}
+              layout={layout}
+              count={counts?.[choice.id]}
+            />
+          )
+          return (
+            <li key={choice.id} className="flex min-w-0">
+              {interactive ? (
+                <button
+                  type="button"
+                  aria-pressed={choice.id === selectedId}
+                  disabled={disabled}
+                  onClick={() => onSelect(choice.id)}
+                  className={cn(tileClass, 'enabled:cursor-pointer disabled:cursor-not-allowed')}
+                >
+                  {content}
+                </button>
+              ) : (
+                <div className={tileClass}>{content}</div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
 }
