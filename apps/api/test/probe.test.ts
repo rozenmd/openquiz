@@ -29,7 +29,9 @@ describe('workers runtime', () => {
     expect(response.status).toBe(101)
     const socket = response.webSocket
     expect(socket).toBeDefined()
-    if (!socket) return
+    if (!socket) {
+      return
+    }
     socket.accept()
     expect(await nextMessage(socket)).toBe(JSON.stringify({ type: 'hello' }))
     socket.send('hi')
