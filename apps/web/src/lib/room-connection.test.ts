@@ -1,7 +1,8 @@
-import type { PlayerLobbyView, ServerMessage } from '@openquiz/shared'
+import type { HostQuestionView, PlayerLobbyView, ServerMessage } from '@openquiz/shared'
+import { ROOM_TERMINAL_CLOSE_CODE } from '@openquiz/shared'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { RoomConnectionEvent, RoomSocket } from './room-connection'
-import { createRoomConnection, defaultSocketUrl } from './room-connection'
+import { createRoomConnection, defaultSocketUrl, guardAdvance } from './room-connection'
 
 const PLAYER_TOKEN = 'p'.repeat(64)
 const JOIN_CODE = '123456'
@@ -27,7 +28,7 @@ interface HarnessSocket extends RoomSocket {
   serverOpen(): void
   serverMessage(message: ServerMessage): void
   serverRaw(data: string): void
-  serverClose(): void
+  serverClose(code?: number, reason?: string): void
 }
 
 const ignoreOpen = () => undefined
@@ -39,7 +40,7 @@ function createHarness() {
   const createSocket = (url: string): HarnessSocket => {
     let onOpen: () => void = ignoreOpen
     let onMessage: (data: string) => void = ignoreMessage
-    let onClose: () => void = ignoreClose
+    let onClose: (code?: number, reason?: string) => void = ignoreClose
     const sent: Array<string> = []
     let clientClosed = false
 
@@ -71,7 +72,7 @@ function createHarness() {
       serverOpen: () => onOpen(),
       serverMessage: (message) => onMessage(JSON.stringify(message)),
       serverRaw: (data) => onMessage(data),
-      serverClose: () => onClose(),
+      serverClose: (code, reason) => onClose(code, reason),
     }
     sockets.push(socket)
     return socket
@@ -125,6 +126,57 @@ describe('createRoomConnection', () => {
     expect(connection.status).toBe('open')
     expect(sentMessages(lastSocket(harness.sockets))).toEqual([{ type: 'host.join' }])
     expect(events.map((event) => event.type)).toEqual(['status', 'status'])
+  })
+
+  it('guards advances with the rendered phase and index even when the connection has a newer view', () => {
+    const harness = createHarness()
+    const connection = createRoomConnection({
+      role: 'host',
+      joinCode: JOIN_CODE,
+      createSocket: harness.createSocket,
+    })
+    connection.connect()
+    const socket = lastSocket(harness.sockets)
+    socket.serverOpen()
+    const rendered: HostQuestionView = {
+      role: 'host',
+      phase: 'question',
+      joinCode: JOIN_CODE,
+      serverTime: 100_000,
+      quizTitle: 'Planets',
+      questionCount: 3,
+      question: {
+        index: 2,
+        number: 3,
+        text: 'Planet?',
+        choices: [
+          { index: 0, text: 'Mars' },
+          { index: 1, text: 'Venus' },
+        ],
+        timeLimitSeconds: 10,
+      },
+      answeredCount: 0,
+      playerCount: 2,
+      endsAt: 110_000,
+    }
+    socket.serverMessage({
+      type: 'view',
+      joinCode: JOIN_CODE,
+      view: {
+        ...rendered,
+        phase: 'leaderboard',
+        leaderboard: [],
+        isLastQuestion: true,
+        questionNumber: 3,
+      },
+    })
+    connection.send(guardAdvance({ type: 'host.advance' }, rendered))
+    connection.send({ type: 'host.advance' })
+    expect(sentMessages(socket)).toEqual([
+      { type: 'host.join' },
+      { type: 'host.advance', expected: { phase: 'question', questionIndex: 2 } },
+      { type: 'host.advance', expected: { phase: 'leaderboard', questionIndex: 2 } },
+    ])
   })
 
   it('decodes server views and keeps the player token', () => {
@@ -325,6 +377,22 @@ describe('createRoomConnection', () => {
     expect(errors).toEqual([
       { type: 'error', code: 'nickname_taken', message: 'Ada is already here' },
     ])
+  })
+
+  it('stops reconnecting on terminal close and retains the typed error', () => {
+    vi.useFakeTimers()
+    const harness = createHarness()
+    const connection = createPlayerConnection(harness.createSocket)
+    connection.connect()
+    const socket = lastSocket(harness.sockets)
+    socket.serverOpen()
+    socket.serverMessage({ type: 'error', code: 'game_not_found', message: 'No such room' })
+    socket.serverClose(ROOM_TERMINAL_CLOSE_CODE, 'game_not_found')
+    expect(connection.status).toBe('terminal')
+    expect(connection.error).toEqual({ code: 'game_not_found', message: 'No such room' })
+    connection.connect()
+    vi.advanceTimersByTime(30_000)
+    expect(harness.sockets).toHaveLength(1)
   })
 
   it('only sends while the socket is open', () => {

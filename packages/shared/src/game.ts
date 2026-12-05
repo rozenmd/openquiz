@@ -111,9 +111,6 @@ export function joinBlockedReason(status: {
   if (status.phase === 'final') {
     return 'game_finished'
   }
-  if (status.phase !== 'lobby') {
-    return 'game_not_joinable'
-  }
   if (status.playerCount >= status.maxPlayers) {
     return 'room_full'
   }
