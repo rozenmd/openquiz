@@ -32,7 +32,7 @@ export function HostScreen({ children, className, as: Tag = 'main' }: ScreenShel
   return (
     <Tag
       className={cn(
-        'mx-auto flex min-h-dvh w-full max-w-[96rem] flex-col justify-center gap-8 px-6 py-10 md:px-12',
+        'mx-auto flex min-h-dvh w-full max-w-[96rem] flex-col gap-8 px-6 py-10 md:px-12',
         className,
       )}
     >

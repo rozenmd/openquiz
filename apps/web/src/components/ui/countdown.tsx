@@ -42,12 +42,15 @@ export function Countdown({
     if (!ended || endedRef.current) {
       return
     }
+    if (endsAt > Date.now()) {
+      return
+    }
     endedRef.current = true
     onEnd?.()
-  }, [ended, onEnd])
+  }, [ended, endsAt, onEnd])
 
   const seconds = remainingMs === null ? null : Math.ceil(remainingMs / 1000)
-  const total = totalMs ?? Math.max(remainingMs ?? 0, 1)
+  const total = Math.max(totalMs ?? remainingMs ?? 0, 1)
   const progress = remainingMs === null ? 100 : Math.min(100, (remainingMs / total) * 100)
 
   return (

@@ -126,7 +126,7 @@ function Gallery() {
           <a
             key={id}
             href={`#${id}`}
-            className="underline decoration-line decoration-2 underline-offset-4 hover:decoration-ink"
+            className="underline decoration-ink/40 decoration-2 underline-offset-4 hover:decoration-ink"
           >
             {label}
           </a>
