@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { AnswerTiles, Countdown, ScreenHeader } from '../../components/ui'
 import type { RoomConnectionSnapshot } from '../../lib/use-room-connection'
 
+import './player.css'
+
 interface QuestionProps {
   readonly view: PlayerQuestionView
   readonly room: RoomConnectionSnapshot
@@ -35,7 +37,7 @@ export function QuestionScreen({ view, room, connected }: QuestionProps) {
     setSendFailed(true)
   }
   const pending = !confirmed && attempt !== null && error === null
-  const selected = view.chosenChoiceIndex ?? (pending || confirmed ? attempt?.choice : null)
+  const selected = view.chosenChoiceIndex ?? (pending ? attempt?.choice : null)
   const locked = !connected || ended || closed || confirmed || pending
   const failed = sendFailed || (error !== null && !closed && !confirmed)
   const status = confirmed
@@ -73,18 +75,20 @@ export function QuestionScreen({ view, room, connected }: QuestionProps) {
   }
 
   return (
-    <section className="flex flex-1 flex-col gap-3">
-      <ScreenHeader
-        title={view.question.text}
-        eyebrow={`Question ${view.question.number} of ${view.questionCount}`}
-      />
-      {/* Countdown adds an end announcement. Keep its line free from the start. */}
-      <div className="min-h-24">
-        <Countdown
-          endsAt={deadline}
-          totalMs={view.question.timeLimitSeconds * 1000}
-          onEnd={() => setEnded(true)}
+    <section className="player-question flex flex-1 flex-col gap-3">
+      <div className="player-prompt flex flex-col gap-3">
+        <ScreenHeader
+          title={view.question.text}
+          eyebrow={`Question ${view.question.number} of ${view.questionCount}`}
         />
+        {/* Countdown adds an end announcement. Keep its line free from the start. */}
+        <div className="min-h-24">
+          <Countdown
+            endsAt={deadline}
+            totalMs={view.question.timeLimitSeconds * 1000}
+            onEnd={() => setEnded(true)}
+          />
+        </div>
       </div>
       <AnswerTiles
         choices={view.question.choices.map((c) => ({ id: String(c.index), label: c.text }))}

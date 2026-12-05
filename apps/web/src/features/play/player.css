@@ -1,0 +1,17 @@
+/* Side-by-side prompt and answers leave both rows within reach on a short,
+   wide phone. Long question or answer text can still grow and scroll. */
+@media (orientation: landscape) and (min-width: 36rem) and (max-height: 32rem) {
+  .player-frame:has(.player-question) {
+    max-inline-size: 64rem;
+  }
+
+  .player-question {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: 1fr auto;
+  }
+
+  .player-prompt {
+    grid-row: span 2;
+  }
+}

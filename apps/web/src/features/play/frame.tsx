@@ -6,7 +6,7 @@ export const secondaryLink =
 
 export function PlayerFrame({ code, children }: { code?: string; children: ReactNode }) {
   return (
-    <PhoneScreen className="wrap-anywhere">
+    <PhoneScreen className="player-frame wrap-anywhere">
       <header className="flex items-baseline justify-between gap-3 border-b border-line pb-3">
         <p className="text-heading font-semibold tracking-tight">openquiz</p>
         {code === undefined ? null : (
