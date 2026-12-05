@@ -25,7 +25,7 @@ describe('host room', () => {
   it('shows the grouped code, local join link, and roster; cannot start empty', () => {
     const view = hostView('lobby')
     const html = render(view)
-    expect(html).toContain('046 821')
+    expect(html).toContain('>046</span><span>821<')
     expect(html).toContain('0 4 6 8 2 1')
     expect(html).toContain(`${origin}/?code=046821`)
     expect(html).toContain('quiz.example:8443')
@@ -51,10 +51,11 @@ describe('host room', () => {
 
   it('marks the correct tile and includes votes even for unchosen answers', () => {
     const html = render(hostView('reveal'))
-    expect(html).toMatch(
-      /Saturn<\/span><span[^>]+>3<span[^>]+> answers<\/span><\/span><span[^>]+>Correct answer/,
-    )
-    expect(html).toMatch(/Neptune<\/span><span[^>]+>0<span[^>]+> answers/)
+    const tiles = html.match(/<li\b[^>]*>[\s\S]*?<\/li>/g) ?? []
+    const correct = tiles.find((tile) => tile.includes('Correct answer'))
+    expect(correct).toContain('Saturn')
+    expect(correct).toMatch(/>3<span[^>]*> answers/)
+    expect(tiles.find((tile) => tile.includes('Neptune'))).toMatch(/>0<span[^>]*> answers/)
     expect(html).toContain('>Next<')
     expect(html).not.toContain('role="timer"')
   })

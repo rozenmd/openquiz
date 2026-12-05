@@ -1,6 +1,6 @@
 import type { ClientMessage } from '@openquiz/shared'
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '../../components/ui'
+import { Button, ConfirmDialog } from '../../components/ui'
 import type { RoomConnection } from '../../lib/room-connection'
 import type { RoomConnectionSnapshot } from '../../lib/use-room-connection'
 
@@ -88,45 +88,34 @@ export function useHostControls(
 export type HostControls = ReturnType<typeof useHostControls>
 
 export function EndGame({ controls }: { controls: HostControls }) {
-  const dialog = useRef<HTMLDialogElement>(null)
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  if (open && controls.disabled) {
+    setOpen(false)
+  }
   return (
     <>
       <Button
+        type="button"
+        ref={trigger}
         size="lg"
         variant="ghost"
         disabled={controls.disabled}
-        onClick={() => dialog.current?.showModal()}
+        pending={controls.pending === 'host.end'}
+        onClick={() => setOpen(true)}
       >
         {controls.pending === 'host.end' ? 'Ending…' : 'End game'}
       </Button>
-      <dialog
-        ref={dialog}
-        aria-labelledby="end-game-title"
-        className="fixed inset-0 m-auto max-w-[calc(100%-3rem)] rounded-card border border-line bg-surface p-6 text-ink backdrop:bg-ink/60"
-      >
-        <h2 id="end-game-title" className="text-title font-semibold tracking-tight text-balance">
-          End game?
-        </h2>
-        <p className="mt-2 max-w-[36ch] text-body text-pretty text-ink-muted">
-          Ending now skips any remaining questions. This game cannot be resumed.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <Button size="lg" variant="secondary" onClick={() => dialog.current?.close()}>
-            Keep playing
-          </Button>
-          <Button
-            size="lg"
-            variant="danger"
-            disabled={controls.disabled}
-            onClick={() => {
-              dialog.current?.close()
-              controls.perform('host.end')
-            }}
-          >
-            End game
-          </Button>
-        </div>
-      </dialog>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="End game?"
+        description="Ending now skips any remaining questions. This game cannot be resumed."
+        confirmLabel="End game"
+        cancelLabel="Keep playing"
+        triggerRef={trigger}
+        onConfirm={() => controls.perform('host.end')}
+      />
     </>
   )
 }

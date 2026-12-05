@@ -85,7 +85,9 @@ test('lost connection keeps the last board locked until a fresh view', async ({ 
     window.hostFixture.fake.fail('wrong_phase', 'Wait for the next view.')
     window.hostFixture.show('question')
   })
-  await expect(page.getByRole('alert')).toHaveText('Wait for the next view.')
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Wait for the next view.' }),
+  ).toBeVisible()
   await expect(reveal).toBeEnabled()
 })
 

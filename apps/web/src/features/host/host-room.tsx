@@ -78,17 +78,21 @@ export function HostRoom({ joinCode, connection: injected, origin }: HostRoomPro
       <p role="status" aria-atomic="true" className="sr-only">
         {phase}
       </p>
-      {message === null ? null : <StatusMessage tone="error">{message}</StatusMessage>}
+      {message === null ? null : (
+        <StatusMessage tone="error" announcement="polite">
+          {message}
+        </StatusMessage>
+      )}
       {view === null ? (
         <>
           <h1 className="max-w-[35ch] text-display font-semibold tracking-tight">Game room</h1>
-          <StatusMessage>
+          <StatusMessage tone="loading">
             {status === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'}
           </StatusMessage>
         </>
       ) : (
         <>
-          {ready ? null : <StatusMessage>Reconnecting…</StatusMessage>}
+          {ready ? null : <StatusMessage tone="loading">Reconnecting…</StatusMessage>}
           <PhaseHeader key={phase} view={view} controls={controls} />
           {view.phase === 'lobby' ? (
             <Lobby ready={ready} view={view} origin={origin ?? window.location.origin} />

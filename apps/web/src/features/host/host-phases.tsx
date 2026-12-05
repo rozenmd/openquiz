@@ -12,7 +12,7 @@ import {
   AnswerTiles,
   Button,
   Countdown,
-  EmptyState,
+  Leaderboard,
   JoinCode,
   PlayerList,
 } from '../../components/ui'
@@ -97,7 +97,7 @@ export function PhaseHeader({ view, controls }: { view: HostView; controls: Host
                 disabled={
                   controls.disabled || (view.phase === 'lobby' && view.players.length === 0)
                 }
-                aria-busy={controls.pending === command}
+                pending={controls.pending === command}
                 onClick={() => controls.perform(command)}
               >
                 {controls.pending === command
@@ -199,46 +199,32 @@ export function Round({ view }: { view: HostQuestionView | HostRevealView }) {
 
 export function Scores({ view }: { view: HostLeaderboardView | HostFinalView }) {
   const final = view.phase === 'final'
-  const entries = final ? view.leaderboard : view.leaderboard.slice(0, 5)
-  if (entries.length === 0) {
-    return <EmptyState label="No scores yet" />
-  }
+  const leaders = view.leaderboard.slice(0, final ? 3 : 5)
+  const entries = (final ? view.leaderboard : leaders).map(
+    ({ playerId, nickname, rank, score }) => ({ id: playerId, name: nickname, rank, score }),
+  )
   return (
-    <table
-      aria-label={final ? 'Final standings' : 'Top players'}
-      className="w-full table-fixed border-collapse text-left tabular-nums"
-    >
-      <thead className="text-body text-ink-muted">
-        <tr className="border-b border-line">
-          <th scope="col" className="w-[4ch] pb-3 font-medium md:w-[15%]">
-            Rank
-          </th>
-          <th scope="col" className="px-3 pb-3 font-medium">
-            Player
-          </th>
-          <th scope="col" className="w-[8ch] pb-3 text-right font-medium md:w-1/4">
-            Score
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {entries.map(({ playerId, rank, nickname, score }) => (
-          <tr
-            key={playerId}
-            className={
-              final && rank <= 3
-                ? 'border-b border-line text-title font-semibold md:text-display'
-                : 'border-b border-line text-heading md:text-title'
-            }
-          >
-            <td className="py-3 font-mono">{rank}</td>
-            <th scope="row" className="px-3 py-3 font-medium [overflow-wrap:anywhere]">
-              {nickname}
-            </th>
-            <td className="py-3 text-right font-mono">{score.toLocaleString('en-US')}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <>
+      {final && leaders.length > 0 && (
+        <ol
+          role="list"
+          aria-label="Podium"
+          className="grid gap-5 border-y border-line py-5 md:grid-cols-3 md:py-9"
+        >
+          {leaders.map(({ playerId, nickname, rank, score }) => (
+            <li key={playerId} className="grid min-w-0 gap-1">
+              <p className="text-body text-ink-muted tabular-nums">Rank {rank}</p>
+              <p className="max-w-[24ch] text-title font-semibold tracking-tight wrap-anywhere md:text-display">
+                {nickname}
+              </p>
+              <p className="text-heading font-medium tabular-nums">
+                {score.toLocaleString('en-US')} points
+              </p>
+            </li>
+          ))}
+        </ol>
+      )}
+      <Leaderboard entries={entries} label={final ? 'Final standings' : 'Top players'} />
+    </>
   )
 }
