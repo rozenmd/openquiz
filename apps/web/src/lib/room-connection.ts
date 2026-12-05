@@ -1,5 +1,10 @@
 import type { ClientMessage, ErrorCode, RoomView, ServerMessage } from '@openquiz/shared'
-import { apiPaths, encodeClientMessage, parseServerMessage } from '@openquiz/shared'
+import {
+  apiPaths,
+  encodeClientMessage,
+  generatePlayerToken,
+  parseServerMessage,
+} from '@openquiz/shared'
 
 /**
  * Typed browser client for a room's WebSocket.
@@ -7,8 +12,13 @@ import { apiPaths, encodeClientMessage, parseServerMessage } from '@openquiz/sha
  * The browser connects to the web origin (`/rooms/:code/ws?role=...`); the web
  * Worker proxies the upgrade to the API, which forwards it to the room Durable
  * Object. The server pushes full views, so the client only decodes and stores
- * the latest one. Reconnects use exponential backoff, and a player rejoins
- * with the token from their last view.
+ * the latest one. Reconnects use exponential backoff.
+ *
+ * A player generates its `playerToken` before the first join and keeps it for
+ * the life of the connection. Until a view confirms the seat, every reconnect
+ * retries `player.join` with the same token, so a dropped first view does not
+ * strand a reserved nickname. Once a view arrived, reconnects send
+ * `player.rejoin`.
  */
 
 export type RoomRole = 'host' | 'player'
@@ -37,7 +47,7 @@ export interface RoomConnection {
   readonly view: RoomView | null
   connect(): void
   disconnect(): void
-  /** Sends `player.join`; the room hands out a token in the reply view. */
+  /** Sends `player.join`; the room keeps the seat under this connection's token. */
   join(nickname: string): void
   send(message: ClientMessage): boolean
   subscribe(listener: (event: RoomConnectionEvent) => void): () => void
@@ -49,6 +59,8 @@ export interface RoomConnectionOptions {
   /** Override for tests or for pointing at an API origin directly. */
   readonly socketUrl?: string
   readonly createSocket?: (url: string) => RoomSocket
+  /** Override for deterministic tests; defaults to `generatePlayerToken()`. */
+  readonly playerToken?: string
 }
 
 const RECONNECT_BASE_MS = 500
@@ -99,12 +111,14 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
   const { joinCode, role } = options
   const createSocket = options.createSocket ?? createBrowserSocket
   const socketUrl = options.socketUrl ?? defaultSocketUrl(joinCode, role)
+  const playerToken = options.playerToken ?? generatePlayerToken()
 
   const listeners = new Set<(event: RoomConnectionEvent) => void>()
   let socket: RoomSocket | null = null
   let status: RoomConnectionStatus = 'idle'
   let view: RoomView | null = null
-  let playerToken: string | undefined
+  let requestedNickname: string | undefined
+  let hasSeat = false
   let reconnectAttempt = 0
   let closedByUser = false
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -127,7 +141,7 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
     }
     view = message.view
     if (message.view.role === 'player') {
-      playerToken = message.view.playerToken
+      hasSeat = true
     }
     emit({ type: 'view', view: message.view })
   }
@@ -146,20 +160,40 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
     closedByUser = false
     setStatus('connecting')
 
+    // Retire any previous socket before installing the new one. Its late
+    // events are ignored by the `isCurrent` checks below.
+    const previous = socket
+    socket = null
+    previous?.close()
+
     const nextSocket = createSocket(socketUrl)
     socket = nextSocket
+    const isCurrent = () => socket === nextSocket
 
     nextSocket.onOpen(() => {
+      if (!isCurrent()) {
+        return
+      }
       reconnectAttempt = 0
       setStatus('open')
+
       if (role === 'host') {
         send({ type: 'host.join' })
-      } else if (playerToken !== undefined) {
+        return
+      }
+      if (hasSeat) {
         send({ type: 'player.rejoin', playerToken })
+        return
+      }
+      if (requestedNickname !== undefined) {
+        send({ type: 'player.join', nickname: requestedNickname, playerToken })
       }
     })
 
     nextSocket.onMessage((data) => {
+      if (!isCurrent()) {
+        return
+      }
       const parsed = parseServerMessage(data)
       if (!parsed.ok) {
         emit({ type: 'error', code: 'invalid_message', message: parsed.message })
@@ -169,9 +203,10 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
     })
 
     nextSocket.onClose(() => {
-      if (socket === nextSocket) {
-        socket = null
+      if (!isCurrent()) {
+        return
       }
+      socket = null
       if (closedByUser) {
         setStatus('closed')
         return
@@ -211,12 +246,14 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
         globalThis.clearTimeout(reconnectTimer)
         reconnectTimer = null
       }
-      socket?.close()
+      const current = socket
       socket = null
+      current?.close()
       setStatus('closed')
     },
     join(nickname) {
-      send({ type: 'player.join', nickname })
+      requestedNickname = nickname
+      send({ type: 'player.join', nickname, playerToken })
     },
     send,
     subscribe(listener) {

@@ -13,7 +13,7 @@ import {
 } from './realtime'
 
 const clientMessages = [
-  { type: 'player.join', nickname: 'Ada' },
+  { type: 'player.join', nickname: 'Ada', playerToken: 'a'.repeat(64) },
   { type: 'player.rejoin', playerToken: '0123456789abcdef0123456789abcdef' },
   { type: 'player.answer', questionIndex: 0, choiceIndex: 2 },
   { type: 'host.join' },
@@ -63,6 +63,13 @@ describe('ClientMessageSchema', () => {
   it('rejects an answer with an out-of-range choice', () => {
     expect(
       decodeClientMessage({ type: 'player.answer', questionIndex: 0, choiceIndex: 4 }).ok,
+    ).toBe(false)
+  })
+
+  it('requires the client-generated join token', () => {
+    expect(decodeClientMessage({ type: 'player.join', nickname: 'Ada' }).ok).toBe(false)
+    expect(
+      decodeClientMessage({ type: 'player.join', nickname: 'Ada', playerToken: 'short' }).ok,
     ).toBe(false)
   })
 

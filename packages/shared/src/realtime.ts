@@ -19,9 +19,17 @@ import { RoomViewSchema } from './views'
 // Client -> server
 // ---------------------------------------------------------------------------
 
+/**
+ * Joins the room as a player. The phone generates `playerToken` with
+ * `generatePlayerToken()` *before* sending and keeps it: the room stores it as
+ * the player's token, so resending this message with the same token returns
+ * the existing seat even if the first view never arrived (for example when the
+ * connection dropped right after the room reserved the nickname).
+ */
 export const PlayerJoinMessageSchema = Schema.Struct({
   type: Schema.Literal('player.join'),
   nickname: NicknameSchema,
+  playerToken: PlayerTokenSchema,
 })
 export type PlayerJoinMessage = typeof PlayerJoinMessageSchema.Type
 

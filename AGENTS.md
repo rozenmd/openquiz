@@ -128,7 +128,12 @@ cookie as a bearer credential. The room checks the key against `sha256(hostKey)`
 upgrading and stores the role in the socket attachment.
 
 The client always sends one `join`/`rejoin`/`host.join` first, then receives `view` messages.
-Players get an opaque `playerToken` in their view; a reloaded phone sends `player.rejoin`.
+A phone generates its `playerToken` with `generatePlayerToken()` _before_ the first
+`player.join` and keeps it; the room stores it as the seat token. Resending `player.join` with
+the same token returns the existing seat, so a connection that drops after the room reserved a
+nickname still completes its join. Once a view has arrived, reconnects send `player.rejoin` with
+the same token; a reloaded page can persist it (`sessionStorage`) and pass it back with
+`createRoomConnection({ playerToken })`.
 
 ### Tests
 
@@ -172,7 +177,9 @@ production it uses the `API` service binding. Route files should render the resu
   view and player token, reconnects with exponential backoff (500 ms doubling to 10 s) and
   rejoins with the token. It only sends while the socket is open.
 - `src/lib/use-room-connection.ts` — `useRoomConnection({ joinCode, role })` returns
-  `{ status, view, error, join, send }` and disconnects on unmount.
+  `{ status, view, error, join, send }`, disconnects on unmount and replaces the connection when
+  the join code, role or an injected connection changes (so a route that switches rooms never
+  keeps sending to the old one). An injected connection must be stable between renders.
 - `src/lib/room-connection-fake.ts` — `createFakeRoomConnection()` implements the same
   `RoomConnection` interface with no socket: assert `sent`, and drive the UI with `serverView`,
   `fail` or `emit`. Pass it to the hook (`connection`) or to a component that accepts a

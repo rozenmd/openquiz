@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vite-plus/test'
 import { env } from 'cloudflare:workers'
 import { TEST_HOST_KEY, connect, fetchApp, initRoom, makeQuiz, nextMessage } from './helpers'
 
+const TOKEN_ADA = 'a'.repeat(64)
+const TOKEN_GRACE = 'b'.repeat(64)
+const TOKEN_OTHER = 'c'.repeat(64)
+
 function decodeGameStatus(body: unknown) {
   const response = Schema.decodeUnknownResult(GameResponseSchema)(body)
   if (Result.isFailure(response)) {
@@ -22,7 +26,7 @@ describe('game room WebSocket', () => {
     await initRoom(joinCode)
 
     const socket = await connect(joinCode)
-    socket.send(JSON.stringify({ type: 'player.join', nickname: 'Ada' }))
+    socket.send(JSON.stringify({ type: 'player.join', nickname: 'Ada', playerToken: TOKEN_ADA }))
 
     const message = await nextMessage(socket)
     expect(message.type).toBe('view')
@@ -79,7 +83,9 @@ describe('game room WebSocket', () => {
     expect(initial.type).toBe('view')
 
     const player = await connect(joinCode)
-    player.send(JSON.stringify({ type: 'player.join', nickname: 'Grace' }))
+    player.send(
+      JSON.stringify({ type: 'player.join', nickname: 'Grace', playerToken: TOKEN_GRACE }),
+    )
 
     const update = await nextMessage(host)
     expect(update.type).toBe('view')
@@ -94,11 +100,11 @@ describe('game room WebSocket', () => {
     await initRoom(joinCode)
 
     const first = await connect(joinCode)
-    first.send(JSON.stringify({ type: 'player.join', nickname: 'Ada' }))
+    first.send(JSON.stringify({ type: 'player.join', nickname: 'Ada', playerToken: TOKEN_ADA }))
     expect((await nextMessage(first)).type).toBe('view')
 
     const second = await connect(joinCode)
-    second.send(JSON.stringify({ type: 'player.join', nickname: 'ada' }))
+    second.send(JSON.stringify({ type: 'player.join', nickname: 'ada', playerToken: TOKEN_OTHER }))
 
     const message = await nextMessage(second)
     expect(message).toMatchObject({ type: 'error', code: 'nickname_taken' })
@@ -109,7 +115,7 @@ describe('game room WebSocket', () => {
     await initRoom(joinCode)
 
     const first = await connect(joinCode)
-    first.send(JSON.stringify({ type: 'player.join', nickname: 'Ada' }))
+    first.send(JSON.stringify({ type: 'player.join', nickname: 'Ada', playerToken: TOKEN_ADA }))
     const joined = await nextMessage(first)
     if (joined.type !== 'view' || joined.view.role !== 'player') {
       throw new Error('expected a view')
@@ -124,6 +130,36 @@ describe('game room WebSocket', () => {
 
     expect(rejoined.view.playerId).toBe(joined.view.playerId)
     expect(rejoined.view.nickname).toBe('Ada')
+  })
+
+  it('returns the same seat when a join is retried with the same token', async () => {
+    const joinCode = '100012'
+    await initRoom(joinCode)
+    const token = 'd'.repeat(64)
+
+    // Simulates a phone that lost its first view: the seat exists, but the
+    // client never saw it. Retrying the join with its token must return the
+    // same player instead of allocating a second seat or failing.
+    const first = await connect(joinCode)
+    first.send(JSON.stringify({ type: 'player.join', nickname: 'Ada', playerToken: token }))
+    const joined = await nextMessage(first)
+    if (joined.type !== 'view' || joined.view.role !== 'player') {
+      throw new Error('expected a view')
+    }
+
+    const retry = await connect(joinCode)
+    retry.send(JSON.stringify({ type: 'player.join', nickname: 'Ada', playerToken: token }))
+    const retried = await nextMessage(retry)
+    if (retried.type !== 'view' || retried.view.role !== 'player') {
+      throw new Error('expected a view')
+    }
+
+    expect(retried.view.playerId).toBe(joined.view.playerId)
+    expect(retried.view.playerToken).toBe(token)
+
+    const statusResponse = await fetchApp(`/games/${joinCode}`)
+    const status = decodeGameStatus(await statusResponse.json())
+    expect(status.playerCount).toBe(1)
   })
 
   it('answers an unknown rejoin token with a typed error', async () => {

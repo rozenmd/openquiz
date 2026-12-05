@@ -1,5 +1,5 @@
 import type { ClientMessage, ErrorCode, RoomView } from '@openquiz/shared'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { RoomConnection, RoomConnectionStatus, RoomRole } from './room-connection'
 import { createRoomConnection } from './room-connection'
 
@@ -7,6 +7,11 @@ import { createRoomConnection } from './room-connection'
  * React overlay over `RoomConnection`. Pass `connection` to drive a
  * `createFakeRoomConnection()` in tests or while a room phase is still being
  * built; otherwise a real connection is created for the join code.
+ *
+ * The connection is replaced when `joinCode`, `role` or the injected
+ * connection changes, so a route that switches rooms does not keep sending to
+ * the old one. An injected connection must be stable between renders (create
+ * it outside the component or in `useState`/`useMemo`).
  */
 export interface UseRoomConnectionOptions {
   readonly joinCode: string
@@ -22,20 +27,47 @@ export interface RoomConnectionSnapshot {
   readonly send: (message: ClientMessage) => boolean
 }
 
+interface BoundConnection {
+  readonly connection: RoomConnection
+  readonly status: RoomConnectionStatus
+  readonly view: RoomView | null
+  readonly error: { readonly code: ErrorCode; readonly message: string } | null
+}
+
 export function useRoomConnection(options: UseRoomConnectionOptions): RoomConnectionSnapshot {
   const { joinCode, role, connection: injected } = options
-  const [connection] = useState<RoomConnection>(
+  const connection = useMemo(
     () => injected ?? createRoomConnection({ joinCode, role }),
+    [injected, joinCode, role],
   )
-  const [state, setState] = useState(() => ({
+
+  const [bound, setBound] = useState<BoundConnection>(() => ({
+    connection,
     status: connection.status,
     view: connection.view,
-    error: null as { readonly code: ErrorCode; readonly message: string } | null,
+    error: null,
   }))
+
+  let snapshot = bound
+  if (bound.connection !== connection) {
+    // Rotate the snapshot during render so the previous room's view is never
+    // shown for the new connection. React re-renders immediately after the
+    // state adjustment, and `bound` then matches `connection`.
+    snapshot = {
+      connection,
+      status: connection.status,
+      view: connection.view,
+      error: null,
+    }
+    setBound(snapshot)
+  }
 
   useEffect(() => {
     const unsubscribe = connection.subscribe((event) => {
-      setState((previous) => {
+      setBound((previous) => {
+        if (previous.connection !== connection) {
+          return previous
+        }
         if (event.type === 'status') {
           return { ...previous, status: event.status }
         }
@@ -54,7 +86,9 @@ export function useRoomConnection(options: UseRoomConnectionOptions): RoomConnec
   }, [connection])
 
   return {
-    ...state,
+    status: snapshot.status,
+    view: snapshot.view,
+    error: snapshot.error,
     join: (nickname) => {
       connection.join(nickname)
     },

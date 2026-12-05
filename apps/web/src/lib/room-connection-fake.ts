@@ -13,6 +13,7 @@ import type {
  * `sent` to assert what the UI would have sent.
  */
 export interface FakeRoomConnection extends RoomConnection {
+  readonly playerToken: string
   readonly sent: ReadonlyArray<ClientMessage>
   /** Delivers a server frame exactly as the real client would receive it. */
   emit(message: ServerMessage): void
@@ -26,13 +27,18 @@ export interface FakeRoomConnectionOptions {
   readonly joinCode?: string
   readonly role?: RoomRole
   readonly initialView?: RoomView
+  /** Override for deterministic assertions; defaults to a fixed fake token. */
+  readonly playerToken?: string
 }
+
+const DEFAULT_FAKE_TOKEN = 'f'.repeat(64)
 
 export function createFakeRoomConnection(
   options: FakeRoomConnectionOptions = {},
 ): FakeRoomConnection {
   const joinCode = options.joinCode ?? '123456'
   const role = options.role ?? 'player'
+  const playerToken = options.playerToken ?? DEFAULT_FAKE_TOKEN
   const listeners = new Set<(event: RoomConnectionEvent) => void>()
   const sent: Array<ClientMessage> = []
   let status: RoomConnectionStatus = 'idle'
@@ -61,6 +67,7 @@ export function createFakeRoomConnection(
   return {
     joinCode,
     role,
+    playerToken,
     get status() {
       return status
     },
@@ -74,7 +81,7 @@ export function createFakeRoomConnection(
       setStatus('closed')
     },
     join(nickname) {
-      sent.push({ type: 'player.join', nickname })
+      sent.push({ type: 'player.join', nickname, playerToken })
     },
     send(message) {
       if (status !== 'open') {

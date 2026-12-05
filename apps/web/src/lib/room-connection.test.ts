@@ -3,18 +3,19 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { RoomConnectionEvent, RoomSocket } from './room-connection'
 import { createRoomConnection, defaultSocketUrl } from './room-connection'
 
-const playerToken = '0123456789abcdef0123456789abcdef'
+const PLAYER_TOKEN = 'p'.repeat(64)
+const JOIN_CODE = '123456'
 
 const playerLobby: PlayerLobbyView = {
   role: 'player',
   phase: 'lobby',
-  joinCode: '123456',
+  joinCode: JOIN_CODE,
   serverTime: 1_700_000_000_000,
   quizTitle: 'Solar system',
   questionCount: 1,
   playerId: 'player-1',
   nickname: 'Ada',
-  playerToken,
+  playerToken: PLAYER_TOKEN,
   score: 0,
   players: [{ playerId: 'player-1', nickname: 'Ada' }],
   maxPlayers: 200,
@@ -46,9 +47,9 @@ function createHarness() {
       send: (data) => {
         sent.push(data)
       },
+      // The close event is delivered separately, like a browser's async close.
       close: () => {
         clientClosed = true
-        onClose()
       },
       onOpen: (listener) => {
         onOpen = listener
@@ -91,6 +92,15 @@ function sentMessages(socket: HarnessSocket): Array<unknown> {
   return socket.sent.map((data) => JSON.parse(data) as unknown)
 }
 
+function createPlayerConnection(createSocket: (url: string) => RoomSocket) {
+  return createRoomConnection({
+    joinCode: JOIN_CODE,
+    role: 'player',
+    playerToken: PLAYER_TOKEN,
+    createSocket,
+  })
+}
+
 afterEach(() => {
   vi.useRealTimers()
 })
@@ -99,7 +109,7 @@ describe('createRoomConnection', () => {
   it('connects, reports status and sends host.join for the host', () => {
     const harness = createHarness()
     const connection = createRoomConnection({
-      joinCode: '123456',
+      joinCode: JOIN_CODE,
       role: 'host',
       socketUrl: 'ws://test/rooms/123456/ws?role=host',
       createSocket: harness.createSocket,
@@ -119,11 +129,7 @@ describe('createRoomConnection', () => {
 
   it('decodes server views and keeps the player token', () => {
     const harness = createHarness()
-    const connection = createRoomConnection({
-      joinCode: '123456',
-      role: 'player',
-      createSocket: harness.createSocket,
-    })
+    const connection = createPlayerConnection(harness.createSocket)
     const views: Array<unknown> = []
     connection.subscribe((event) => {
       if (event.type === 'view') {
@@ -135,7 +141,7 @@ describe('createRoomConnection', () => {
     lastSocket(harness.sockets).serverOpen()
     lastSocket(harness.sockets).serverMessage({
       type: 'view',
-      joinCode: '123456',
+      joinCode: JOIN_CODE,
       view: playerLobby,
     })
 
@@ -143,19 +149,28 @@ describe('createRoomConnection', () => {
     expect(views).toEqual([playerLobby])
   })
 
+  it('sends player.join with the token the client generated before connecting', () => {
+    const harness = createHarness()
+    const connection = createPlayerConnection(harness.createSocket)
+
+    connection.connect()
+    lastSocket(harness.sockets).serverOpen()
+    connection.join('Ada')
+
+    expect(sentMessages(lastSocket(harness.sockets))).toEqual([
+      { type: 'player.join', nickname: 'Ada', playerToken: PLAYER_TOKEN },
+    ])
+  })
+
   it('rejoins with the player token after a dropped connection', () => {
     vi.useFakeTimers()
     const harness = createHarness()
-    const connection = createRoomConnection({
-      joinCode: '123456',
-      role: 'player',
-      createSocket: harness.createSocket,
-    })
+    const connection = createPlayerConnection(harness.createSocket)
 
     connection.connect()
     const first = lastSocket(harness.sockets)
     first.serverOpen()
-    first.serverMessage({ type: 'view', joinCode: '123456', view: playerLobby })
+    first.serverMessage({ type: 'view', joinCode: JOIN_CODE, view: playerLobby })
 
     first.serverClose()
     expect(connection.status).toBe('reconnecting')
@@ -165,17 +180,35 @@ describe('createRoomConnection', () => {
 
     const second = lastSocket(harness.sockets)
     second.serverOpen()
-    expect(sentMessages(second)).toEqual([{ type: 'player.rejoin', playerToken }])
+    expect(sentMessages(second)).toEqual([{ type: 'player.rejoin', playerToken: PLAYER_TOKEN }])
+  })
+
+  it('retries the join with the same token when the first view never arrived', () => {
+    vi.useFakeTimers()
+    const harness = createHarness()
+    const connection = createPlayerConnection(harness.createSocket)
+
+    connection.connect()
+    const first = lastSocket(harness.sockets)
+    first.serverOpen()
+    connection.join('Ada')
+
+    // The room reserved the seat but the phone lost the connection before the
+    // first view arrived.
+    first.serverClose()
+    vi.advanceTimersByTime(500)
+
+    const second = lastSocket(harness.sockets)
+    second.serverOpen()
+    expect(sentMessages(second)).toEqual([
+      { type: 'player.join', nickname: 'Ada', playerToken: PLAYER_TOKEN },
+    ])
   })
 
   it('backs off exponentially between reconnects', () => {
     vi.useFakeTimers()
     const harness = createHarness()
-    const connection = createRoomConnection({
-      joinCode: '123456',
-      role: 'player',
-      createSocket: harness.createSocket,
-    })
+    const connection = createPlayerConnection(harness.createSocket)
 
     connection.connect()
     lastSocket(harness.sockets).serverOpen()
@@ -191,13 +224,42 @@ describe('createRoomConnection', () => {
     expect(harness.sockets).toHaveLength(3)
   })
 
+  it('ignores a retired socket that closes after a reconnect', () => {
+    vi.useFakeTimers()
+    const harness = createHarness()
+    const connection = createPlayerConnection(harness.createSocket)
+
+    connection.connect()
+    const first = lastSocket(harness.sockets)
+    first.serverOpen()
+
+    connection.disconnect()
+    connection.connect()
+    const second = lastSocket(harness.sockets)
+    second.serverOpen()
+    connection.join('Ada')
+    expect(connection.status).toBe('open')
+
+    // The first socket's close event arrives late; it must not schedule a
+    // reconnect, retire the current socket or block sends.
+    first.serverClose()
+    expect(connection.status).toBe('open')
+    vi.advanceTimersByTime(30_000)
+    expect(harness.sockets).toHaveLength(2)
+    expect(connection.send({ type: 'player.rejoin', playerToken: PLAYER_TOKEN })).toBe(true)
+    expect(sentMessages(second)).toEqual([
+      { type: 'player.join', nickname: 'Ada', playerToken: PLAYER_TOKEN },
+      { type: 'player.rejoin', playerToken: PLAYER_TOKEN },
+    ])
+
+    // ...and the retired socket's frames are ignored too.
+    first.serverMessage({ type: 'view', joinCode: JOIN_CODE, view: playerLobby })
+    expect(connection.view).toBeNull()
+  })
+
   it('reports malformed frames as invalid_message', () => {
     const harness = createHarness()
-    const connection = createRoomConnection({
-      joinCode: '123456',
-      role: 'player',
-      createSocket: harness.createSocket,
-    })
+    const connection = createPlayerConnection(harness.createSocket)
     const errors: Array<RoomConnectionEvent> = []
     connection.subscribe((event) => {
       if (event.type === 'error') {
@@ -216,11 +278,7 @@ describe('createRoomConnection', () => {
 
   it('surfaces typed server errors', () => {
     const harness = createHarness()
-    const connection = createRoomConnection({
-      joinCode: '123456',
-      role: 'player',
-      createSocket: harness.createSocket,
-    })
+    const connection = createPlayerConnection(harness.createSocket)
     const errors: Array<RoomConnectionEvent> = []
     connection.subscribe((event) => {
       if (event.type === 'error') {
@@ -243,44 +301,42 @@ describe('createRoomConnection', () => {
 
   it('only sends while the socket is open', () => {
     const harness = createHarness()
-    const connection = createRoomConnection({
-      joinCode: '123456',
-      role: 'player',
-      createSocket: harness.createSocket,
-    })
+    const connection = createPlayerConnection(harness.createSocket)
 
-    expect(connection.send({ type: 'player.join', nickname: 'Ada' })).toBe(false)
+    expect(connection.send({ type: 'player.answer', questionIndex: 0, choiceIndex: 1 })).toBe(false)
     connection.connect()
-    expect(connection.send({ type: 'player.join', nickname: 'Ada' })).toBe(false)
+    expect(connection.send({ type: 'player.answer', questionIndex: 0, choiceIndex: 1 })).toBe(false)
 
     lastSocket(harness.sockets).serverOpen()
-    expect(connection.send({ type: 'player.join', nickname: 'Ada' })).toBe(true)
+    expect(connection.send({ type: 'player.answer', questionIndex: 0, choiceIndex: 1 })).toBe(true)
     expect(sentMessages(lastSocket(harness.sockets))).toEqual([
-      { type: 'player.join', nickname: 'Ada' },
+      { type: 'player.answer', questionIndex: 0, choiceIndex: 1 },
     ])
   })
 
   it('stops reconnecting when the caller disconnects', () => {
     vi.useFakeTimers()
     const harness = createHarness()
-    const connection = createRoomConnection({
-      joinCode: '123456',
-      role: 'player',
-      createSocket: harness.createSocket,
-    })
+    const connection = createPlayerConnection(harness.createSocket)
 
     connection.connect()
-    lastSocket(harness.sockets).serverOpen()
+    const first = lastSocket(harness.sockets)
+    first.serverOpen()
     connection.disconnect()
 
     expect(connection.status).toBe('closed')
-    expect(lastSocket(harness.sockets).clientClosed).toBe(true)
+    expect(first.clientClosed).toBe(true)
+
+    // Even when the browser delivers the close event after disconnect, the
+    // client stays closed.
+    first.serverClose()
+    expect(connection.status).toBe('closed')
     vi.advanceTimersByTime(30_000)
     expect(harness.sockets).toHaveLength(1)
   })
 
   it('builds a same-origin socket URL with the role query', () => {
-    const url = new URL(defaultSocketUrl('123456', 'player'))
+    const url = new URL(defaultSocketUrl(JOIN_CODE, 'player'))
     expect(url.pathname).toBe('/rooms/123456/ws')
     expect(url.searchParams.get('role')).toBe('player')
     expect(url.protocol).toBe('ws:')

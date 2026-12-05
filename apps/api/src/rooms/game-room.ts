@@ -16,7 +16,6 @@ import {
   QuizSchema,
   RoomInitRequestSchema,
   encodeServerMessage,
-  generatePlayerToken,
   hashHostKey,
   joinBlockedReason,
   normalizeNickname,
@@ -59,8 +58,9 @@ type PlayerRow = {
  *    retries with another join code;
  *  - nicknames are unique per room, case-insensitively, and at most
  *    `MAX_PLAYERS_PER_ROOM` players may join;
- *  - host connections are authenticated against `sha256(hostKey)`; player
- *    connections get an opaque rejoin token at join time;
+ *  - host connections are authenticated against `sha256(hostKey)`; a player
+ *    connection carries the token its phone generated, so retrying a join
+ *    after a lost first view returns the same seat;
  *  - the server pushes a full view per client, never deltas.
  */
 export class GameRoom extends DurableObject<ApiEnv> {
@@ -203,7 +203,7 @@ export class GameRoom extends DurableObject<ApiEnv> {
   private handleMessage(ws: WebSocket, message: ClientMessage): Promise<void> {
     switch (message.type) {
       case 'player.join':
-        this.joinPlayer(ws, message.nickname)
+        this.joinPlayer(ws, message.nickname, message.playerToken)
         return Promise.resolve()
       case 'player.rejoin':
         this.rejoinPlayer(ws, message.playerToken)
@@ -238,12 +238,23 @@ export class GameRoom extends DurableObject<ApiEnv> {
     }
   }
 
-  private joinPlayer(ws: WebSocket, nickname: Nickname): void {
+  private joinPlayer(ws: WebSocket, nickname: Nickname, playerToken: string): void {
     const room = this.readRoom()
     if (room === null) {
       this.sendError(ws, 'game_not_found', 'this game is no longer available')
       return
     }
+
+    // The phone generates its token before the first join. If it retries after
+    // losing the first view, the token is already stored: return that seat
+    // instead of allocating a second one (or failing on its own nickname).
+    const existing = this.findPlayerByToken(playerToken)
+    if (existing !== null) {
+      this.setAttachment(ws, { role: 'player', playerId: existing.id })
+      this.broadcastLobby()
+      return
+    }
+
     if (room.phase !== 'lobby') {
       this.sendError(ws, 'game_not_joinable', 'this game has already started')
       return
@@ -261,7 +272,7 @@ export class GameRoom extends DurableObject<ApiEnv> {
 
     const player: PlayerRecord = {
       id: crypto.randomUUID(),
-      token: generatePlayerToken(),
+      token: playerToken,
       nickname,
       nicknameKey,
       score: 0,

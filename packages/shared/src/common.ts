@@ -17,6 +17,11 @@ export type QuestionId = typeof QuestionIdSchema.Type
 export const PlayerIdSchema = IdSchema
 export type PlayerId = typeof PlayerIdSchema.Type
 
-/** Opaque secret the room hands to a player so a reloaded phone can rejoin. */
+/**
+ * Opaque secret that identifies a player seat in a room. The phone generates
+ * it before its first `player.join` and keeps it, so the room can both rejoin
+ * a reloaded phone and finish a join whose first view was lost. 16 characters
+ * is the floor; `generatePlayerToken` produces 32 random bytes as hex.
+ */
 export const PlayerTokenSchema = IdSchema.pipe(Schema.check(Schema.isMinLength(16)))
 export type PlayerToken = typeof PlayerTokenSchema.Type

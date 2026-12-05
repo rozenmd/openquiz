@@ -27,7 +27,7 @@ describe('createFakeRoomConnection', () => {
     connection.join('Ada')
     expect(connection.send({ type: 'player.answer', questionIndex: 0, choiceIndex: 1 })).toBe(true)
     expect(connection.sent).toEqual([
-      { type: 'player.join', nickname: 'Ada' },
+      { type: 'player.join', nickname: 'Ada', playerToken: connection.playerToken },
       { type: 'player.answer', questionIndex: 0, choiceIndex: 1 },
     ])
   })
