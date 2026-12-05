@@ -15,6 +15,10 @@ import { RoomViewSchema } from './views'
  * small commands.
  */
 
+/** After a typed error frame, this close code means retrying cannot recover the session.
+ * The close reason repeats the ErrorCode so it is available even without the frame. */
+export const ROOM_TERMINAL_CLOSE_CODE = 4000
+
 // ---------------------------------------------------------------------------
 // Client -> server
 // ---------------------------------------------------------------------------
@@ -62,6 +66,13 @@ export type HostStartMessage = typeof HostStartMessageSchema.Type
 /** Moves question -> reveal -> leaderboard -> next question (or final). */
 export const HostAdvanceMessageSchema = Schema.Struct({
   type: Schema.Literal('host.advance'),
+  /** Advance the round the host actually saw, not a newer phase opened while the frame was in flight. */
+  expected: Schema.optionalKey(
+    Schema.Struct({
+      phase: Schema.Literals(['question', 'reveal', 'leaderboard']),
+      questionIndex: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
+    }),
+  ),
 })
 export type HostAdvanceMessage = typeof HostAdvanceMessageSchema.Type
 

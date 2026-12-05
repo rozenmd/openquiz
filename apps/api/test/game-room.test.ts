@@ -64,13 +64,12 @@ describe('game room WebSocket', () => {
     expect(message.view.phase).toBe('lobby')
   })
 
-  it('refuses a host connection with the wrong host key', async () => {
+  it('sends a typed error before closing a host connection with the wrong key', async () => {
     const joinCode = '100003'
     await initRoom(joinCode)
 
-    await expect(connect(joinCode, { role: 'host', hostKey: 'b'.repeat(64) })).rejects.toThrow(
-      'expected a 101 upgrade, got 403',
-    )
+    const socket = await connect(joinCode, { role: 'host', hostKey: 'b'.repeat(64) })
+    expect(await nextMessage(socket)).toMatchObject({ type: 'error', code: 'forbidden' })
   })
 
   it('broadcasts the updated roster to the host when a player joins', async () => {
@@ -182,18 +181,22 @@ describe('game room WebSocket', () => {
     expect(await nextMessage(socket)).toMatchObject({ type: 'error', code: 'invalid_message' })
   })
 
-  it('returns a typed not_implemented error for game actions owned by the engine', async () => {
+  it('starts the first question for the authenticated host', async () => {
     const joinCode = '100009'
     await initRoom(joinCode)
 
     const host = await connect(joinCode, { role: 'host', hostKey: TEST_HOST_KEY })
     host.send(JSON.stringify({ type: 'host.start' }))
 
-    expect(await nextMessage(host)).toMatchObject({ type: 'error', code: 'not_implemented' })
+    expect(await nextMessage(host)).toMatchObject({
+      type: 'view',
+      view: { role: 'host', phase: 'question' },
+    })
   })
 
-  it('does not upgrade a connection to an unknown room', async () => {
-    await expect(connect('999999')).rejects.toThrow('expected a 101 upgrade, got 404')
+  it('sends a typed error for an unknown room', async () => {
+    const socket = await connect('999999')
+    expect(await nextMessage(socket)).toMatchObject({ type: 'error', code: 'game_not_found' })
   })
 })
 
