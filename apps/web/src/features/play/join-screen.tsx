@@ -45,13 +45,19 @@ export function JoinScreen({ initialCode, lookup, enterGame }: JoinScreenProps) 
     <PlayerFrame>
       <form
         className="my-auto flex flex-col gap-5"
-        onSubmit={(event) => { event.preventDefault(); void submit() }}
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
         noValidate
       >
         <ScreenHeader title="Join a game" />
         <JoinCodeInput
           value={code}
-          onChange={(next) => { setCode(next); setError(undefined) }}
+          onChange={(next) => {
+            setCode(next)
+            setError(undefined)
+          }}
           error={error}
           disabled={checking}
         />
@@ -59,7 +65,9 @@ export function JoinScreen({ initialCode, lookup, enterGame }: JoinScreenProps) 
           {checking ? 'Checking code…' : 'Continue'}
         </Button>
       </form>
-      <a className={secondaryLink} href="/quizzes">Host a quiz</a>
+      <a className={secondaryLink} href="/quizzes">
+        Host a quiz
+      </a>
     </PlayerFrame>
   )
 }

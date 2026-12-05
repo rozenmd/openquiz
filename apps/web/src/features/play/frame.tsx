@@ -22,7 +22,11 @@ export function PlayerFrame({ code, children }: { code?: string; children: React
 }
 
 export function OtherCodeLink() {
-  return <a className={secondaryLink} href="/">Use another code</a>
+  return (
+    <a className={secondaryLink} href="/">
+      Use another code
+    </a>
+  )
 }
 
 export function RoomUnavailable({ message }: { message: string }) {
