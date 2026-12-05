@@ -61,6 +61,7 @@ export function EndGame({ controls }: { controls: HostControls }) {
   return (
     <>
       <Button
+        size="lg"
         variant="ghost"
         disabled={controls.disabled}
         onClick={() => dialog.current?.showModal()}
@@ -70,17 +71,20 @@ export function EndGame({ controls }: { controls: HostControls }) {
       <dialog
         ref={dialog}
         aria-labelledby="end-game-title"
-        className="fixed inset-0 m-auto max-w-[calc(100%-3rem)] rounded-card border border-line bg-surface p-6 text-ink shadow-card backdrop:bg-black/55"
+        className="fixed inset-0 m-auto max-w-[calc(100%-3rem)] rounded-card border border-line bg-surface p-6 text-ink backdrop:bg-ink/60"
       >
-        <h2 id="end-game-title" className="text-title font-bold">
+        <h2 id="end-game-title" className="text-title font-semibold tracking-tight text-balance">
           End game?
         </h2>
-        <p className="mt-2 text-body text-ink-muted">Everyone will see the final results.</p>
+        <p className="mt-2 max-w-[36ch] text-body text-pretty text-ink-muted">
+          Ending now skips any remaining questions. This game cannot be resumed.
+        </p>
         <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <Button variant="secondary" onClick={() => dialog.current?.close()}>
+          <Button size="lg" variant="secondary" onClick={() => dialog.current?.close()}>
             Keep playing
           </Button>
           <Button
+            size="lg"
             variant="danger"
             disabled={controls.disabled}
             onClick={() => {

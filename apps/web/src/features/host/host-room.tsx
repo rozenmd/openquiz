@@ -24,7 +24,9 @@ function terminalTitle(code: ErrorCode): string {
 export function Unavailable({ code, message }: { code: ErrorCode; message: string }) {
   return (
     <HostScreen>
-      <h1 className="text-display font-bold text-balance">{terminalTitle(code)}</h1>
+      <h1 className="max-w-[35ch] text-display font-semibold tracking-tight text-balance">
+        {terminalTitle(code)}
+      </h1>
       <StatusMessage tone="error">{message}</StatusMessage>
       <div>
         <QuizzesLink />
@@ -79,7 +81,7 @@ export function HostRoom({ joinCode, connection, origin }: HostRoomProps) {
       {error === null ? null : <StatusMessage tone="error">{error.message}</StatusMessage>}
       {view === null ? (
         <>
-          <h1 className="text-display font-bold">Game room</h1>
+          <h1 className="max-w-[35ch] text-display font-semibold tracking-tight">Game room</h1>
           <StatusMessage>
             {status === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'}
           </StatusMessage>
@@ -89,7 +91,7 @@ export function HostRoom({ joinCode, connection, origin }: HostRoomProps) {
           {ready ? null : <StatusMessage>Reconnecting…</StatusMessage>}
           <PhaseHeader key={phase} view={view} controls={controls} />
           {view.phase === 'lobby' ? (
-            <Lobby view={view} origin={origin ?? window.location.origin} />
+            <Lobby ready={ready} view={view} origin={origin ?? window.location.origin} />
           ) : view.phase === 'question' || view.phase === 'reveal' ? (
             <Round view={view} />
           ) : (

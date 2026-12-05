@@ -5,7 +5,6 @@ import type {
   HostQuestionView,
   HostRevealView,
   HostView,
-  LeaderboardEntry,
 } from '@openquiz/shared'
 import { QRCodeSVG } from 'qrcode.react'
 import { useState } from 'react'
@@ -15,8 +14,6 @@ import {
   Countdown,
   EmptyState,
   JoinCode,
-  LeaderboardRow,
-  Panel,
   PlayerList,
 } from '../../components/ui'
 import type { HostControls } from './host-controls'
@@ -40,7 +37,7 @@ export function phaseLabel(view: HostView): string {
 export function QuizzesLink() {
   return (
     <a
-      className="inline-flex min-h-11 items-center justify-center rounded-pill border border-line bg-surface px-5 font-semibold hover:bg-surface-2"
+      className="inline-flex min-h-14 items-center justify-center rounded-pill bg-brand px-5 text-heading font-semibold text-brand-ink"
       href="/quizzes"
     >
       Back to my quizzes
@@ -79,7 +76,9 @@ export function PhaseHeader({ view, controls }: { view: HostView; controls: Host
   return (
     <header className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line pb-3">
-        <p className="min-w-0 font-semibold break-words text-ink-muted">{eyebrow}</p>
+        <p className="min-w-0 max-w-[65ch] font-medium break-words text-ink-muted tabular-nums">
+          {eyebrow}
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           {action === null ? (
             <QuizzesLink />
@@ -87,6 +86,7 @@ export function PhaseHeader({ view, controls }: { view: HostView; controls: Host
             <>
               <EndGame controls={controls} />
               <Button
+                size="lg"
                 disabled={
                   controls.disabled || (view.phase === 'lobby' && view.players.length === 0)
                 }
@@ -103,42 +103,46 @@ export function PhaseHeader({ view, controls }: { view: HostView; controls: Host
           )}
         </div>
       </div>
-      <h1 className="text-display font-extrabold tracking-tight text-balance break-words">
+      <h1 className="max-w-[35ch] text-display font-semibold tracking-tight text-balance break-words">
         {title}
       </h1>
     </header>
   )
 }
 
-export function Lobby({ view, origin }: { view: HostLobbyView; origin: string }) {
+export function Lobby({
+  view,
+  origin,
+  ready,
+}: {
+  view: HostLobbyView
+  origin: string
+  ready: boolean
+}) {
   const joinLink = new URL(`/play/${view.joinCode}`, origin)
   return (
     <>
-      <Panel tone="brand">
-        <div className="flex flex-col items-center justify-center gap-5 text-center sm:flex-row sm:gap-12 md:py-8">
-          <div className="grid min-w-0 gap-4">
-            <JoinCode code={view.joinCode} size="lg" />
-            <p className="text-heading">
-              Join at{' '}
-              <a
-                href={joinLink.origin}
-                className="font-bold break-all underline decoration-1 underline-offset-4"
-              >
-                {joinLink.host}
-              </a>
-            </p>
-          </div>
-          <a href={joinLink.href} aria-label="Scan or open the join link" className="shrink-0">
-            <QRCodeSVG
-              value={joinLink.href}
-              size={180}
-              marginSize={4}
-              level="M"
-              className="size-28 rounded-tile sm:size-44"
-            />
-          </a>
+      <div className="flex flex-col items-center justify-center gap-6 border-y border-line py-6 text-center sm:flex-row sm:gap-16 md:py-12">
+        <div className="grid min-w-0 gap-4">
+          <JoinCode code={view.joinCode} size="lg" />
+          <p className="max-w-[45ch] text-heading text-pretty md:text-title">
+            Join at <b className="font-semibold break-all">{joinLink.host}</b>
+          </p>
         </div>
-      </Panel>
+        <a
+          href={ready ? joinLink.href : undefined}
+          aria-label="Scan or open the join link"
+          className="shrink-0"
+        >
+          <QRCodeSVG
+            value={joinLink.href}
+            size={192}
+            marginSize={4}
+            level="M"
+            className="size-28 sm:size-48"
+          />
+        </a>
+      </div>
       <PlayerList
         players={view.players.map(({ nickname }) => nickname)}
         emptyLabel="Waiting for players"
@@ -151,7 +155,7 @@ function QuestionClock({ view }: { view: HostQuestionView }) {
   // Convert the server deadline to this clock once per question. Roster/count
   // broadcasts and reconnects must not restart an already running countdown.
   const [endsAt] = useState(() => Date.now() + Math.max(0, view.endsAt - view.serverTime))
-  return <Countdown endsAt={endsAt} totalMs={view.question.timeLimitSeconds * 1000} />
+  return <Countdown size="lg" endsAt={endsAt} totalMs={view.question.timeLimitSeconds * 1000} />
 }
 
 export function Round({ view }: { view: HostQuestionView | HostRevealView }) {
@@ -185,51 +189,48 @@ export function Round({ view }: { view: HostQuestionView | HostRevealView }) {
   )
 }
 
-function ScoreRows({
-  entries,
-  label,
-}: {
-  entries: ReadonlyArray<LeaderboardEntry>
-  label: string
-}) {
-  return (
-    <ol aria-label={label} className="grid gap-2 text-heading md:text-title">
-      {entries.map(({ playerId, rank, nickname, score }) => (
-        <LeaderboardRow key={playerId} rank={rank} name={nickname} score={score} />
-      ))}
-    </ol>
-  )
-}
-
 export function Scores({ view }: { view: HostLeaderboardView | HostFinalView }) {
-  const { leaderboard } = view
-  if (leaderboard.length === 0) {
+  const final = view.phase === 'final'
+  const entries = final ? view.leaderboard : view.leaderboard.slice(0, 5)
+  if (entries.length === 0) {
     return <EmptyState label="No scores yet" />
   }
-  if (view.phase === 'leaderboard') {
-    return <ScoreRows label="Top players" entries={leaderboard.slice(0, 5)} />
-  }
-  const remaining = leaderboard.slice(3)
   return (
-    <>
-      <ol aria-label="Top ranks" className="grid gap-3 md:grid-cols-3">
-        {leaderboard.slice(0, 3).map(({ playerId, rank, nickname, score }) => (
-          <li key={playerId}>
-            <Panel tone={rank === 1 ? 'brand' : 'default'}>
-              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 md:flex-col md:gap-3">
-                <span className="font-mono text-title font-bold text-ink-muted">
-                  <span className="sr-only">Rank </span>#{rank}
-                </span>
-                <strong className="min-w-0 text-title break-all">{nickname}</strong>
-                <span className="text-heading font-semibold tabular-nums">
-                  {score.toLocaleString('en-US')} points
-                </span>
-              </div>
-            </Panel>
-          </li>
+    <table
+      aria-label={final ? 'Final standings' : 'Top players'}
+      className="w-full table-fixed border-collapse text-left tabular-nums"
+    >
+      <thead className="text-body text-ink-muted">
+        <tr className="border-b border-line">
+          <th scope="col" className="w-[4ch] pb-3 font-medium md:w-[15%]">
+            Rank
+          </th>
+          <th scope="col" className="px-3 pb-3 font-medium">
+            Player
+          </th>
+          <th scope="col" className="w-[8ch] pb-3 text-right font-medium md:w-1/4">
+            Score
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {entries.map(({ playerId, rank, nickname, score }) => (
+          <tr
+            key={playerId}
+            className={
+              final && rank <= 3
+                ? 'border-b border-line text-title font-semibold md:text-display'
+                : 'border-b border-line text-heading md:text-title'
+            }
+          >
+            <td className="py-3 font-mono">{rank}</td>
+            <th scope="row" className="px-3 py-3 font-medium [overflow-wrap:anywhere]">
+              {nickname}
+            </th>
+            <td className="py-3 text-right font-mono">{score.toLocaleString('en-US')}</td>
+          </tr>
         ))}
-      </ol>
-      {remaining.length > 0 ? <ScoreRows label="Remaining ranks" entries={remaining} /> : null}
-    </>
+      </tbody>
+    </table>
   )
 }
