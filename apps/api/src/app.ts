@@ -1,7 +1,10 @@
 import type { HealthResponse } from '@openquiz/shared'
 import { Effect } from 'effect'
 import { Hono } from 'hono'
+import type { ApiEnv } from './env'
+import { createGamesRouter, createRoomsRouter } from './rooms/router'
 import type { AppRuntime } from './runtime'
+import { createQuizzesRouter } from './quizzes/router'
 import { HealthService } from './services/health'
 
 /**
@@ -17,7 +20,7 @@ import { HealthService } from './services/health'
  * Keep effects out of the global scope: build and run them inside a handler.
  */
 export function createApp(runtime: AppRuntime) {
-  const app = new Hono()
+  const app = new Hono<{ Bindings: ApiEnv }>()
 
   app.get('/health', async (c) => {
     const result = await runtime.runPromise(
@@ -35,6 +38,10 @@ export function createApp(runtime: AppRuntime) {
 
     return c.json(result.health satisfies HealthResponse)
   })
+
+  app.route('/quizzes', createQuizzesRouter(runtime))
+  app.route('/games', createGamesRouter(runtime))
+  app.route('/rooms', createRoomsRouter())
 
   return app
 }

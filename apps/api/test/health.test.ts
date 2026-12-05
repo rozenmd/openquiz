@@ -2,6 +2,8 @@ import { HealthResponseSchema } from '@openquiz/shared'
 import { Effect, Layer, ManagedRuntime, Result, Schema } from 'effect'
 import { afterAll, describe, expect, it } from 'vite-plus/test'
 import { createApp } from '../src/app'
+import { GameRoomsService } from '../src/rooms/room-service'
+import { QuizLibraryService } from '../src/quizzes/quiz-service'
 import { appRuntime } from '../src/runtime'
 import { HealthCheckError, HealthService } from '../src/services/health'
 
@@ -30,12 +32,18 @@ describe('GET /health', () => {
   })
 
   it('maps a typed service error to a 500 response', async () => {
+    // The app runtime carries every service, so the fake runtime provides the
+    // real quiz and room layers next to a failing health service.
     const failingRuntime = ManagedRuntime.make(
-      Layer.succeed(
-        HealthService,
-        HealthService.of({
-          check: Effect.fail(new HealthCheckError({ message: 'health check failed' })),
-        }),
+      Layer.mergeAll(
+        Layer.succeed(
+          HealthService,
+          HealthService.of({
+            check: Effect.fail(new HealthCheckError({ message: 'health check failed' })),
+          }),
+        ),
+        QuizLibraryService.layer,
+        GameRoomsService.layer,
       ),
     )
     const failingApp = createApp(failingRuntime)

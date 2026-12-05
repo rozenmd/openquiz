@@ -1,64 +1,218 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens.
+ *
+ * Semantic colours are declared once with `light-dark()`, so every component
+ * can use the same utility in both themes. `color-scheme` drives the switch:
+ * the system preference by default, or `data-theme="light|dark"` on <html>
+ * for an explicit override.
+ */
 :root {
   color-scheme: light dark;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  line-height: 1.5;
+
+  --canvas: light-dark(#f8f7ef, #171b17);
+  --surface: light-dark(#fffef8, #272b24);
+  --surface-2: light-dark(#ecece1, #21251f);
+  --ink: light-dark(#20241d, #f5f5eb);
+  --ink-muted: light-dark(#53594d, #bdc3b5);
+  --line: light-dark(rgb(32 36 29 / 16%), rgb(245 245 235 / 14%));
+  --control: light-dark(rgb(24 28 21 / 58%), rgb(245 245 235 / 48%));
+
+  --brand: light-dark(#c9f549, #819705);
+  --brand-strong: light-dark(#55720f, #b2d83b);
+  --brand-ink: #172300;
+  --danger: light-dark(#bd392e, #ca473a);
+  --danger-soft: light-dark(#ffe5dd, #412721);
+  --danger-ink: light-dark(#8d2a21, #ffb5a8);
+  --success: light-dark(#277048, #78c998);
+  --success-soft: light-dark(#ddf3df, #223b2c);
+  --success-ink: light-dark(#205a36, #a8e5ba);
+
+  /* Similar luminance keeps every answer equally prominent in both schemes. */
+  --tile-coral: #e35846;
+  --on-coral: #250b05;
+  --tile-amber: #bb7705;
+  --on-amber: #261400;
+  --tile-teal: #009783;
+  --on-teal: #001e1a;
+  --tile-violet: #9d70d7;
+  --on-violet: #1d0a31;
+  --on-tile: #171817;
+  --on-danger: white;
+  --focus: light-dark(#101533, #f4ffd5);
 }
 
-body {
-  margin: 0;
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 
-main {
-  max-width: 42rem;
-  margin: 0 auto;
-  padding: 4rem 1.5rem;
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
-h1 {
-  margin: 0;
-  font-size: 2.5rem;
+@theme {
+  --font-sans:
+    system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-mono:
+    ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --text-label: 1rem;
+  --text-small: 1rem;
+  --text-body: 1rem;
+  --text-heading: 1.25rem;
+  --text-title: clamp(1.625rem, 4vw, 2.25rem);
+  --text-title--letter-spacing: -0.015em;
+  --text-display: clamp(2.5rem, 7vw, 4rem);
+  --text-display--letter-spacing: -0.025em;
+  --text-code: clamp(2.5rem, 12vw, 4.25rem);
+
+  --radius-tile: 1.25rem;
+  --radius-card: 1.5rem;
+  --radius-pill: 999px;
+
+  --shadow-card: inset 0 0 0 1px light-dark(rgb(32 36 29 / 8%), rgb(245 245 235 / 10%));
+  --shadow-lift: var(--shadow-card);
+
+  --ease-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.tagline {
-  color: color-mix(in srgb, currentColor 70%, transparent);
+@media (min-width: 40rem) {
+  :root {
+    --text-label: 0.875rem;
+    --text-small: 0.875rem;
+  }
 }
 
-.health {
-  margin-top: 2.5rem;
-  padding: 1.25rem 1.5rem;
-  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-  border-radius: 0.75rem;
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-control: var(--control);
+  --color-line: var(--line);
+
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-ink: var(--brand-ink);
+
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-ink: var(--danger-ink);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-ink: var(--success-ink);
+
+  --color-tile-coral: var(--tile-coral);
+  --color-tile-amber: var(--tile-amber);
+  --color-tile-teal: var(--tile-teal);
+  --color-tile-violet: var(--tile-violet);
+  --color-on-coral: var(--on-coral);
+  --color-on-amber: var(--on-amber);
+  --color-on-teal: var(--on-teal);
+  --color-on-violet: var(--on-violet);
+  --color-on-danger: var(--on-danger);
+  --color-on-tile: var(--on-tile);
+
+  --color-focus: var(--focus);
 }
 
-.health h2 {
-  margin-top: 0;
-  font-size: 1rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+/* Safe-area padding utilities: base padding never collapses to zero on
+   devices without notches, and grows on devices with them. */
+@utility px-safe {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
 }
 
-dl {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
+@utility pt-safe {
+  padding-top: max(1rem, env(safe-area-inset-top));
 }
 
-dl > div {
-  display: flex;
-  gap: 0.75rem;
+@utility pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
 
-dt {
-  min-width: 6rem;
-  color: color-mix(in srgb, currentColor 60%, transparent);
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    isolation: isolate;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :is(h1, h2, h3, h4, h5, h6) {
+    font-weight: 600;
+    text-wrap: balance;
+  }
+
+  p {
+    max-inline-size: 56ch;
+    text-wrap: pretty;
+  }
+
+  /* Touch targets: no 300ms delay and no accidental double-tap zoom. */
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  /* Inputs never drop below 16px, so iOS does not zoom on focus. */
+  input,
+  select,
+  textarea {
+    font-size: max(1rem, 16px);
+  }
+
+  :where(input[type="checkbox"], input[type="radio"]) {
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    flex: none;
+    accent-color: var(--brand-strong);
+  }
+
+  @media (min-width: 40rem) {
+    :where(input[type="checkbox"], input[type="radio"]) {
+      inline-size: 1.25rem;
+      block-size: 1.25rem;
+    }
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  :where(input, select, textarea):focus-visible {
+    outline-offset: -2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
-dd {
-  margin: 0;
+/* Numeric readouts can use display sizes without display tracking. */
+@utility tabular-nums {
   font-variant-numeric: tabular-nums;
-}
-
-.error {
-  margin: 0;
-  color: #c0392b;
+  letter-spacing: normal;
 }
