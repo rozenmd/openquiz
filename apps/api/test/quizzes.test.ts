@@ -87,6 +87,14 @@ async function createQuiz(key: string, body: QuizPayload = quizPayload()): Promi
   return decodeQuizResponse(await response.json())
 }
 
+async function putQuiz(key: string, quizId: string, body: unknown): Promise<Response> {
+  return fetchApp(`/quizzes/${quizId}`, {
+    method: 'PUT',
+    headers: authHeaders(key),
+    body: JSON.stringify(body),
+  })
+}
+
 function libraryStub(key: string) {
   return hashHostKey(key).then((hash) => env.QUIZ_LIBRARY.get(env.QUIZ_LIBRARY.idFromName(hash)))
 }
@@ -456,5 +464,120 @@ describe('quiz library limits and persistence', () => {
         .toArray()[0]?.count
     })
     expect(afterEviction).toBe(1)
+  })
+})
+
+describe('quiz save preconditions', () => {
+  it('accepts a save whose expectedUpdatedAt matches the stored quiz', async () => {
+    const key = hostKey(0x30)
+    const created = await createQuiz(key, quizPayload({ title: 'Before' }))
+
+    const response = await putQuiz(key, created.id, {
+      ...quizPayload({ title: 'After' }),
+      expectedUpdatedAt: created.updatedAt,
+    })
+
+    expect(response.status).toBe(200)
+    const updated = decodeQuizResponse(await response.json())
+    expect(updated.id).toBe(created.id)
+    expect(updated.title).toBe('After')
+    expect(updated.createdAt).toBe(created.createdAt)
+    expect(updated.updatedAt).toBeGreaterThan(created.updatedAt)
+  })
+
+  it('returns quiz_conflict and writes nothing for a stale precondition', async () => {
+    const key = hostKey(0x31)
+    const created = await createQuiz(key, quizPayload({ title: 'Stored' }))
+
+    const first = await putQuiz(key, created.id, {
+      ...quizPayload({ title: 'First save' }),
+      expectedUpdatedAt: created.updatedAt,
+    })
+    expect(first.status).toBe(200)
+    const afterFirstSave = decodeQuizResponse(await first.json())
+
+    const stale = await putQuiz(key, created.id, {
+      ...quizPayload({ title: 'Stale save' }),
+      expectedUpdatedAt: created.updatedAt,
+    })
+    expect(stale.status).toBe(409)
+    expect(decodeApiError(await stale.json())).toMatchObject({
+      error: 'quiz_conflict',
+    })
+
+    const read = await fetchApp(`/quizzes/${created.id}`, { headers: authHeaders(key) })
+    expect(read.status).toBe(200)
+    expect(decodeQuizResponse(await read.json())).toEqual(afterFirstSave)
+  })
+
+  it('still replaces unconditionally when expectedUpdatedAt is omitted', async () => {
+    const key = hostKey(0x32)
+    const created = await createQuiz(key, quizPayload({ title: 'Original' }))
+
+    const response = await putQuiz(key, created.id, quizPayload({ title: 'Unconditional' }))
+    expect(response.status).toBe(200)
+
+    const updated = decodeQuizResponse(await response.json())
+    expect(updated.title).toBe('Unconditional')
+    expect(updated.updatedAt).toBeGreaterThan(created.updatedAt)
+  })
+
+  it('lets exactly one of two concurrent conditional saves win', async () => {
+    const key = hostKey(0x33)
+    const created = await createQuiz(key, quizPayload({ title: 'Base' }))
+
+    const [left, right] = await Promise.all([
+      putQuiz(key, created.id, {
+        ...quizPayload({ title: 'Left' }),
+        expectedUpdatedAt: created.updatedAt,
+      }),
+      putQuiz(key, created.id, {
+        ...quizPayload({ title: 'Right' }),
+        expectedUpdatedAt: created.updatedAt,
+      }),
+    ])
+
+    expect([left.status, right.status].sort((a, b) => a - b)).toEqual([200, 409])
+    const winner = left.status === 200 ? left : right
+    const winnerQuiz = decodeQuizResponse(await winner.json())
+
+    const read = await fetchApp(`/quizzes/${created.id}`, { headers: authHeaders(key) })
+    const stored = decodeQuizResponse(await read.json())
+    expect(stored).toEqual(winnerQuiz)
+    expect(['Left', 'Right']).toContain(stored.title)
+  })
+
+  it('rejects a malformed expectedUpdatedAt', async () => {
+    const key = hostKey(0x34)
+    const created = await createQuiz(key)
+
+    for (const expectedUpdatedAt of [-1, 1.5, 'yesterday', null]) {
+      const response = await putQuiz(key, created.id, {
+        ...quizPayload(),
+        expectedUpdatedAt,
+      })
+      expect(response.status).toBe(400)
+      expect(decodeApiError(await response.json())).toMatchObject({
+        error: 'invalid_request',
+      })
+    }
+  })
+
+  it('rejects a malformed precondition again inside the Durable Object', async () => {
+    const stub = await libraryStub(hostKey(0x35))
+    const input: QuizInput = {
+      title: 'Valid title',
+      questions: [
+        {
+          text: 'Valid question',
+          choices: ['a', 'b'],
+          correctChoiceIndex: 0,
+          timeLimitSeconds: 20,
+        },
+      ],
+    }
+
+    const result = await stub.updateQuiz('missing-quiz', input, -1)
+    expect(result).toMatchObject({ ok: false, code: 'invalid_request' })
   })
 })

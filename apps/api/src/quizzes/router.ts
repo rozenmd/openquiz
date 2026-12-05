@@ -1,4 +1,4 @@
-import { QuizInputSchema } from '@openquiz/shared'
+import { QuizInputSchema, UpdateQuizRequestSchema } from '@openquiz/shared'
 import type { QuizListResponse, QuizResponse } from '@openquiz/shared'
 import { Result, Schema } from 'effect'
 import { Hono } from 'hono'
@@ -84,16 +84,18 @@ export function createQuizzesRouter(runtime: AppRuntime) {
       return apiError(c, 'unauthorized', 'a host key is required')
     }
 
-    const decoded = Schema.decodeUnknownResult(QuizInputSchema)(await readJson(c.req.raw))
+    const decoded = Schema.decodeUnknownResult(UpdateQuizRequestSchema)(await readJson(c.req.raw))
     if (Result.isFailure(decoded)) {
       return apiError(c, 'invalid_request', decoded.failure.message)
     }
+
+    const { expectedUpdatedAt, ...input } = decoded.success
 
     const outcome = await runRoute(
       runtime,
       c.env,
       QuizLibraryService.use((library) =>
-        library.update(hostKey, c.req.param('quizId'), decoded.success),
+        library.update(hostKey, c.req.param('quizId'), input, expectedUpdatedAt),
       ),
     )
     if (!outcome.ok) {

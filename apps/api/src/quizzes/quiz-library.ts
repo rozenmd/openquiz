@@ -81,28 +81,45 @@ export class QuizLibrary extends DurableObject<ApiEnv> {
     return rpcOk(this.readQuiz(quizId))
   }
 
-  async updateQuiz(quizId: string, input: QuizInput): Promise<RpcResult<Quiz | null>> {
+  async updateQuiz(
+    quizId: string,
+    input: QuizInput,
+    expectedUpdatedAt?: number,
+  ): Promise<RpcResult<Quiz | null>> {
     const decoded = decodeQuizInput(input)
     if (!decoded.ok) {
       return decoded
     }
-
-    const existing = this.readQuiz(quizId)
-    if (existing === null) {
-      return rpcOk(null)
+    if (
+      expectedUpdatedAt !== undefined &&
+      (!Number.isInteger(expectedUpdatedAt) || expectedUpdatedAt < 0)
+    ) {
+      return rpcError('invalid_request', 'expectedUpdatedAt must be a non-negative integer')
     }
 
-    // `PUT` replaces the whole quiz: question ids are reassigned, the quiz id
-    // and its creation time stay stable, and only `updatedAt` moves.
-    const quiz: Quiz = {
-      id: existing.id,
-      title: decoded.value.title,
-      questions: toQuizQuestions(decoded.value, makeQuestionId),
-      createdAt: existing.createdAt,
-      updatedAt: this.nextTimestamp(),
-    }
+    // The precondition check and the write share one transaction, so a save
+    // that read an older `updatedAt` cannot slip in between them. `updatedAt`
+    // is strictly increasing per library (`nextTimestamp`), so two conditional
+    // saves from the same base cannot both match.
+    const outcome = this.ctx.storage.transactionSync((): UpdateOutcome => {
+      const existing = this.readQuiz(quizId)
+      if (existing === null) {
+        return { kind: 'missing' }
+      }
+      if (expectedUpdatedAt !== undefined && existing.updatedAt !== expectedUpdatedAt) {
+        return { kind: 'conflict' }
+      }
 
-    this.ctx.storage.transactionSync(() => {
+      // `PUT` replaces the whole quiz: question ids are reassigned, the quiz id
+      // and its creation time stay stable, and only `updatedAt` moves.
+      const quiz: Quiz = {
+        id: existing.id,
+        title: decoded.value.title,
+        questions: toQuizQuestions(decoded.value, makeQuestionId),
+        createdAt: existing.createdAt,
+        updatedAt: this.nextTimestamp(),
+      }
+
       this.deleteQuizRows(quizId)
       this.ctx.storage.sql
         .exec(
@@ -113,9 +130,16 @@ export class QuizLibrary extends DurableObject<ApiEnv> {
         )
         .toArray()
       this.insertQuestions(quiz)
+      return { kind: 'updated', quiz }
     })
 
-    return rpcOk(quiz)
+    if (outcome.kind === 'conflict') {
+      return rpcError(
+        'quiz_conflict',
+        'the quiz changed since you loaded it; reload it and apply your changes again',
+      )
+    }
+    return rpcOk(outcome.kind === 'updated' ? outcome.quiz : null)
   }
 
   async deleteQuiz(quizId: string): Promise<RpcResult<boolean>> {
@@ -295,6 +319,11 @@ type ChoiceRow = {
   position: number
   text: string
 }
+
+type UpdateOutcome =
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'conflict' }
+  | { readonly kind: 'updated'; readonly quiz: Quiz }
 
 type Migration = (sql: SqlStorage) => void
 

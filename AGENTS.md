@@ -63,7 +63,8 @@ hand-write a matching interface in an app.
   (`parseClientMessage`, `parseServerMessage`) and encoders. Server messages are always full
   views, never deltas.
 - `api.ts` — REST request/response bodies (`QuizListResponse`, `QuizResponse`,
-  `CreateGameRequest`, `GameResponse`) and `apiPaths`, the route builders shared by the web app,
+  `UpdateQuizRequest`, `CreateGameRequest`, `GameResponse`) and `apiPaths`, the route
+  builders shared by the web app,
   the API and tests. REST routes:
   `GET/POST /quizzes`, `GET/PUT/DELETE /quizzes/:quizId`, `POST /games`, `GET /games/:joinCode`
   and the WebSocket at `GET /rooms/:joinCode/ws?role=host|player`.
