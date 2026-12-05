@@ -6,12 +6,12 @@ import {
 import type { Quiz } from '@openquiz/shared'
 import { useBlocker, useHydrated } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
-import { Button, ScreenHeader, TextField } from '../../components/ui'
+import { Button, ConfirmDialog, ScreenHeader, StatusMessage, TextField } from '../../components/ui'
 import { blankQuestion, fromQuiz, moveQuestion, starterQuiz, validateDraft } from './draft'
 import type { FieldErrors } from './draft'
 import { saveDraft } from './actions'
 import { QuestionFields, focusField } from './question-fields'
-import { Confirm, LibraryLink, QuizScreen, RemoveField } from './screens'
+import { LibraryLink, QuizScreen, RemoveField } from './screens'
 
 const noErrors: FieldErrors = new Map()
 
@@ -92,16 +92,23 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
             <p role="status" className="text-body font-medium text-ink-muted sm:text-small">
               {status}
             </p>
-            <Button size="lg" type="submit" form="quiz-editor" disabled={saving || !dirty}>
+            <Button
+              compact
+              pending={saving}
+              size="lg"
+              type="submit"
+              form="quiz-editor"
+              disabled={saving || !dirty}
+            >
               Save changes
             </Button>
           </div>
         }
       />
       {failure && dirty ? (
-        <p role="status" className="max-w-[56ch] text-pretty text-danger-ink">
+        <StatusMessage tone="error" announcement="polite">
           {failure}
-        </p>
+        </StatusMessage>
       ) : null}
       <form
         id="quiz-editor"
@@ -113,6 +120,7 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
       >
         <fieldset disabled={!hydrated || saving} className="grid min-w-0 gap-6">
           <TextField
+            compact
             id="title"
             name="title"
             type="text"
@@ -137,6 +145,7 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
               </span>
             </h2>
             <Button
+              compact
               aria-controls="quiz-questions"
               variant="secondary"
               disabled={draft.questions.length >= MAX_QUESTIONS_PER_QUIZ}
@@ -150,7 +159,7 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
               Add question
             </Button>
           </div>
-          <ol id="quiz-questions" role="list" className="divide-y divide-ink/15">
+          <ol id="quiz-questions" role="list" className="divide-y divide-line">
             {draft.questions.map((q, index) => {
               const open = expanded === q.key
               const headingId = `question-${q.key}`
@@ -203,6 +212,7 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
                         />
                         <div className="flex flex-wrap items-center gap-1 pt-1">
                           <Button
+                            compact
                             variant="ghost"
                             disabled={index === 0}
                             onClick={() => {
@@ -213,6 +223,7 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
                             Move up
                           </Button>
                           <Button
+                            compact
                             variant="ghost"
                             disabled={index === draft.questions.length - 1}
                             onClick={() => {
@@ -225,6 +236,7 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
                           <RemoveField
                             label="Remove question"
                             confirmLabel="Remove question"
+                            description="This question and its choices will be removed from the quiz."
                             title={
                               q.text
                                 ? `Remove question ${index + 1}, “${q.text}”?`
@@ -252,11 +264,17 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
         </fieldset>
       </form>
       {blocker.status === 'blocked' ? (
-        <Confirm
+        <ConfirmDialog
+          open
           title="Discard unsaved changes?"
+          description="Edits since the last save will be lost."
           cancelLabel="Keep editing"
           confirmLabel="Discard changes"
-          onCancel={blocker.reset}
+          onOpenChange={(open) => {
+            if (!open) {
+              blocker.reset()
+            }
+          }}
           onConfirm={blocker.proceed}
         />
       ) : null}

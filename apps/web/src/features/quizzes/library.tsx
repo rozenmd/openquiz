@@ -6,10 +6,10 @@ import {
 import type { QuizSummary } from '@openquiz/shared'
 import { Link, useHydrated, useNavigate, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Button, EmptyState, ScreenHeader, StatusMessage } from '../../components/ui'
+import { Button, ConfirmDialog, EmptyState, ScreenHeader, StatusMessage } from '../../components/ui'
 import { createGame, createQuiz, deleteQuiz } from '../../server/openquiz'
 import { starterQuiz } from './draft'
-import { Confirm, QuizScreen } from './screens'
+import { QuizScreen } from './screens'
 
 const dateFormat = new Intl.DateTimeFormat('en', {
   dateStyle: 'medium',
@@ -80,6 +80,8 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
   const atCapacity = quizzes.length >= MAX_QUIZZES_PER_HOST
   const createButton = (
     <Button
+      compact
+      pending={pending?.type === 'create'}
       id="new-quiz"
       size="lg"
       disabled={!hydrated || pending !== null || atCapacity}
@@ -100,11 +102,15 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
           Delete a quiz to create another. Your library holds up to {MAX_QUIZZES_PER_HOST} quizzes.
         </p>
       ) : null}
-      {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
+      {error ? (
+        <StatusMessage tone="error" announcement="polite">
+          {error}
+        </StatusMessage>
+      ) : null}
       {quizzes.length === 0 ? (
         <EmptyState label="No quizzes yet" action={createButton} />
       ) : (
-        <ul role="list" className="divide-y divide-ink/15" aria-label="Quizzes">
+        <ul role="list" className="divide-y divide-line" aria-label="Quizzes">
           {quizzes.map((quiz) => (
             <li key={quiz.id}>
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4 sm:py-3">
@@ -135,6 +141,8 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
                 </div>
                 <div className="flex flex-wrap gap-1">
                   <Button
+                    compact
+                    pending={pending?.type === 'start' && pending.id === quiz.id}
                     variant="secondary"
                     disabled={
                       !hydrated ||
@@ -149,6 +157,8 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
                       : 'Start game'}
                   </Button>
                   <Button
+                    compact
+                    pending={pending?.type === 'delete' && pending.id === quiz.id}
                     variant="ghost"
                     disabled={!hydrated || pending !== null}
                     onClick={() => setDeleting(quiz)}
@@ -162,11 +172,16 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
         </ul>
       )}
       {deleting === null ? null : (
-        <Confirm
+        <ConfirmDialog
+          open
           title={`Delete “${deleting.title}”?`}
-          cancelLabel="Cancel"
+          description="This will delete the quiz and all its questions."
           confirmLabel="Delete quiz"
-          onCancel={() => setDeleting(null)}
+          onOpenChange={(open) => {
+            if (!open) {
+              setDeleting(null)
+            }
+          }}
           onConfirm={() => {
             setDeleting(null)
             void run({ type: 'delete', id: deleting.id })

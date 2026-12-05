@@ -35,7 +35,7 @@ export function QuestionFields({
   return (
     <div className="grid gap-5">
       <div className="grid gap-1.5">
-        <label className="text-body font-medium text-ink sm:text-small" htmlFor={textId}>
+        <label className="text-label font-semibold text-ink" htmlFor={textId}>
           Question text
         </label>
         <textarea
@@ -50,7 +50,7 @@ export function QuestionFields({
           aria-describedby={textError === undefined ? undefined : `${textId}-error`}
           className={cn(
             'min-h-12 w-full resize-y scroll-my-6 rounded-tile border bg-surface px-3 py-2 text-body text-ink focus-visible:-outline-offset-2',
-            textError === undefined ? 'border-ink-muted' : 'border-danger',
+            textError === undefined ? 'border-control' : 'border-danger',
           )}
         />
         {textError === undefined ? null : (
@@ -70,6 +70,7 @@ export function QuestionFields({
           return (
             <div key={choice.key} className="flex items-end gap-2">
               <TextField
+                compact
                 id={id}
                 name={id}
                 type="text"
@@ -93,6 +94,7 @@ export function QuestionFields({
                 <RemoveField
                   label={`Remove choice ${letter}`}
                   confirmLabel="Remove"
+                  description="This choice will be removed from the question."
                   title={
                     choice.text
                       ? `Remove choice ${letter}, “${choice.text}”?`
@@ -110,6 +112,7 @@ export function QuestionFields({
         {q.choices.length === MAX_CHOICES_PER_QUESTION ? null : (
           <div>
             <Button
+              compact
               variant="secondary"
               onClick={() => {
                 onChange({ ...q, choices: [...q.choices, blankChoice()] })
@@ -126,9 +129,7 @@ export function QuestionFields({
           aria-describedby={answerError === undefined ? undefined : `${answerId}-error`}
           aria-invalid={answerError === undefined ? undefined : true}
         >
-          <legend className="mb-1.5 text-body font-medium text-ink sm:text-small">
-            Correct answer
-          </legend>
+          <legend className="mb-1.5 text-label font-semibold text-ink">Correct answer</legend>
           <div className="flex flex-wrap gap-2">
             {q.choices.map((c, i) => {
               const letter = String.fromCharCode(65 + i)
@@ -139,7 +140,7 @@ export function QuestionFields({
                     'flex min-h-12 min-w-12 cursor-pointer sm:min-h-9 items-center justify-center gap-2 rounded-tile border px-3 font-semibold',
                     i === q.correctChoiceIndex
                       ? 'border-success bg-success-soft text-success-ink'
-                      : 'border-ink-muted',
+                      : 'border-control',
                   )}
                 >
                   <input
@@ -149,7 +150,7 @@ export function QuestionFields({
                     value={i}
                     aria-invalid={answerError === undefined ? undefined : true}
                     aria-describedby={answerError === undefined ? undefined : `${answerId}-error`}
-                    className="size-5 accent-success sm:size-4"
+
                     aria-label={`Choice ${letter} is correct`}
                     checked={i === q.correctChoiceIndex}
                     onChange={() => onChange({ ...q, correctChoiceIndex: i })}
@@ -170,6 +171,7 @@ export function QuestionFields({
           )}
         </fieldset>
         <TextField
+          compact
           id={`${base}.timeLimitSeconds`}
           name={`${base}.timeLimitSeconds`}
           autoComplete="off"
