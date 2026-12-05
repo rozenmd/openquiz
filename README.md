@@ -70,7 +70,8 @@ servers.
 
 Players:
 
-1. Open <http://localhost:3000/> or scan the lobby QR code, which prefills the code.
+1. Open the address the host screen shows (the lobby QR code links there too and prefills the
+   code). On the machine running the dev servers, <http://localhost:3000/> also works.
 2. Enter the six-digit code, choose **Continue**, pick a nickname and choose **Join game**.
 3. Tap an answer before the timer runs out. The phone shows whether the answer was right, the
    points earned and the current standing.
