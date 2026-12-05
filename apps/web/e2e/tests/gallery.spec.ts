@@ -1,0 +1,31 @@
+import { expect, test } from '../fixtures'
+import { capture } from '../screenshot'
+
+test('gallery renders components and answer states', async ({ page }, testInfo) => {
+  await page.goto('/gallery')
+  await expect(page.getByRole('heading', { name: 'Gallery', level: 1 })).toBeVisible()
+
+  const optionA = page.getByRole('button', { name: /Option A/ }).first()
+  const optionB = page.getByRole('button', { name: /Option B/ }).first()
+
+  await optionA.click()
+  await expect(optionA).toHaveAttribute('aria-pressed', 'true')
+
+  await page.getByRole('button', { name: 'Reveal answer' }).click()
+  await expect(optionB).toContainText('Correct answer')
+  await expect(optionA).toContainText('incorrect')
+
+  const joinCode = page.getByLabel('Join code')
+  await joinCode.fill('12ab34')
+  await expect(joinCode).toHaveValue('1234')
+
+  await expect(page.getByRole('timer').first()).toBeVisible()
+  await expect(page.getByText('Time’s up')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Dark' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.getByRole('button', { name: 'Light' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+
+  await capture(page, testInfo, 'gallery')
+})

@@ -9,7 +9,8 @@
     "deploy": "vp build && wrangler deploy",
     "cf-typegen": "wrangler types --include-runtime=false",
     "typecheck": "tsc --noEmit",
-    "test": "vp test run"
+    "test": "vp test run",
+    "test:e2e": "playwright test --config e2e/playwright.config.ts"
   },
   "dependencies": {
     "@openquiz/shared": "workspace:*",
