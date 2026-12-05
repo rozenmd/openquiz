@@ -22,6 +22,9 @@ Run from the repository root:
 - `pnpm build` — `vp build` for web, `wrangler deploy --dry-run` for API
 - `pnpm typecheck` — `tsc --noEmit` in every package
 - `pnpm test` — `vp test` (Vitest) in every package
+- `pnpm test:e2e` — Playwright browser tests; starts the dev servers itself and is not part of
+  `pnpm test`
+- `pnpm test:e2e:install` — download Chromium for local browser tests
 - `pnpm lint` — `vp check`: Oxlint lint plus Oxfmt format check; fails on lint errors,
   lint warnings or unformatted files
 - `pnpm lint:fix` — `vp check --fix`: applies formatting and safe lint fixes
@@ -30,6 +33,8 @@ Run from the repository root:
   changing `apps/web/wrangler.jsonc`
 
 CI runs install, lint, typecheck, test and build on pull requests and pushes to `main`.
+Keep Playwright in a separate job: install Chromium, then run `pnpm test:e2e`. The regular
+`pnpm test` job does not install or run a browser.
 
 There is intentionally no `preview` script in `apps/web`: the built Worker reaches the API
 through the `API` service binding, and the Vite preview server and `wrangler dev` use different
@@ -319,5 +324,5 @@ API on :8787) unless `E2E_BASE_URL` points at an existing server. Tests live in
 Use `capture(page, testInfo, name)` from `apps/web/e2e/screenshot.ts` for a named screenshot; it
 saves to `apps/web/e2e/.artifacts/screenshots/<project>/<name>.png` and attaches it to the report.
 For PR evidence, run the app with `pnpm dev` and take readable crops of `/gallery` at phone and
-desktop sizes (light and dark where useful). Keep browser tests out of `pnpm test`: the regular CI
-test job has no browser, so browser tests run in their own job with Chromium installed.
+desktop sizes (light and dark where useful). To run the suite on a clean Linux CI runner, install
+Chromium with `pnpm --filter @openquiz/web exec playwright install --with-deps chromium` first.
