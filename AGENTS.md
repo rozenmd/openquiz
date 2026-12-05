@@ -1,8 +1,8 @@
 # AGENTS.md
 
 openquiz is a pnpm workspace with two Cloudflare Workers apps and one shared package.
-TypeScript is strict everywhere via `tsconfig.base.json`. Node 24 and the pnpm version in
-`packageManager` are pinned.
+TypeScript is strict everywhere via `tsconfig.base.json`. `.nvmrc` pins Node 26, and
+`packageManager` pins the pnpm version.
 
 ## Layout
 
