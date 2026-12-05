@@ -1,0 +1,40 @@
+import type { HealthResponse } from '@openquiz/shared'
+import { Effect } from 'effect'
+import { Hono } from 'hono'
+import type { AppRuntime } from './runtime'
+import { HealthService } from './services/health'
+
+/**
+ * Builds the Hono app around an Effect runtime.
+ *
+ * The pattern for every Effect-backed route:
+ *   1. `Service.use(...)` selects the service and returns an `Effect`.
+ *   2. Handle the effect's typed errors with `Effect.catchTag` (or
+ *      `Effect.match`) and map them to HTTP status codes here.
+ *   3. Return the success value with `c.json(value satisfies ResponseType)` so
+ *      the shared schema and the handler cannot drift apart.
+ *
+ * Keep effects out of the global scope: build and run them inside a handler.
+ */
+export function createApp(runtime: AppRuntime) {
+  const app = new Hono()
+
+  app.get('/health', async (c) => {
+    const result = await runtime.runPromise(
+      HealthService.use((health) => health.check).pipe(
+        Effect.map((health) => ({ ok: true as const, health })),
+        Effect.catchTag('HealthCheckError', (error) =>
+          Effect.succeed({ ok: false as const, error }),
+        ),
+      ),
+    )
+
+    if (!result.ok) {
+      return c.json({ error: result.error._tag, message: result.error.message }, 500)
+    }
+
+    return c.json(result.health satisfies HealthResponse)
+  })
+
+  return app
+}

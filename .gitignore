@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.output/
+.wrangler/
+.vinxi/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
