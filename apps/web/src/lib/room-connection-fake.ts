@@ -1,0 +1,103 @@
+import type { ClientMessage, ErrorCode, RoomView, ServerMessage } from '@openquiz/shared'
+import type {
+  RoomConnection,
+  RoomConnectionEvent,
+  RoomConnectionStatus,
+  RoomRole,
+} from './room-connection'
+
+/**
+ * Scripted implementation of `RoomConnection` for UI tests and for building
+ * screens before the room engine handles a phase. It never opens a socket:
+ * tests call `emit` (a raw server message) or `serverView` / `fail`, and read
+ * `sent` to assert what the UI would have sent.
+ */
+export interface FakeRoomConnection extends RoomConnection {
+  readonly sent: ReadonlyArray<ClientMessage>
+  /** Delivers a server frame exactly as the real client would receive it. */
+  emit(message: ServerMessage): void
+  /** Delivers a view frame. */
+  serverView(view: RoomView): void
+  /** Delivers a typed error frame. */
+  fail(code: ErrorCode, message: string): void
+}
+
+export interface FakeRoomConnectionOptions {
+  readonly joinCode?: string
+  readonly role?: RoomRole
+  readonly initialView?: RoomView
+}
+
+export function createFakeRoomConnection(
+  options: FakeRoomConnectionOptions = {},
+): FakeRoomConnection {
+  const joinCode = options.joinCode ?? '123456'
+  const role = options.role ?? 'player'
+  const listeners = new Set<(event: RoomConnectionEvent) => void>()
+  const sent: Array<ClientMessage> = []
+  let status: RoomConnectionStatus = 'idle'
+  let view: RoomView | null = options.initialView ?? null
+
+  function emit(event: RoomConnectionEvent): void {
+    for (const listener of listeners) {
+      listener(event)
+    }
+  }
+
+  function setStatus(next: RoomConnectionStatus): void {
+    status = next
+    emit({ type: 'status', status: next })
+  }
+
+  function handleServerMessage(message: ServerMessage): void {
+    if (message.type === 'error') {
+      emit({ type: 'error', code: message.code, message: message.message })
+      return
+    }
+    view = message.view
+    emit({ type: 'view', view: message.view })
+  }
+
+  return {
+    joinCode,
+    role,
+    get status() {
+      return status
+    },
+    get view() {
+      return view
+    },
+    connect() {
+      setStatus('open')
+    },
+    disconnect() {
+      setStatus('closed')
+    },
+    join(nickname) {
+      sent.push({ type: 'player.join', nickname })
+    },
+    send(message) {
+      if (status !== 'open') {
+        return false
+      }
+      sent.push(message)
+      return true
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    sent,
+    emit(message) {
+      handleServerMessage(message)
+    },
+    serverView(nextView) {
+      handleServerMessage({ type: 'view', joinCode, view: nextView })
+    },
+    fail(code, message) {
+      handleServerMessage({ type: 'error', code, message })
+    },
+  }
+}

@@ -24,4 +24,16 @@
       "new_sqlite_classes": ["GameRoom", "QuizLibrary"],
     },
   ],
+
+  // Worker Previews do not inherit top-level bindings. Each Preview provisions
+  // its own Durable Object namespace and storage for these classes; classes
+  // and migrations stay at the top level.
+  "previews": {
+    "durable_objects": {
+      "bindings": [
+        { "name": "GAME_ROOM", "class_name": "GameRoom" },
+        { "name": "QUIZ_LIBRARY", "class_name": "QuizLibrary" },
+      ],
+    },
+  },
 }
