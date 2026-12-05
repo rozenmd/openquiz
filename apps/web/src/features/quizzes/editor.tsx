@@ -81,7 +81,6 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
     switch (result.kind) {
       case 'conflict':
         setConflict(true)
-        focusField('reload-latest')
         break
       case 'failed':
         setFailure(result.message)

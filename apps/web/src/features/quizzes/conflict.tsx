@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Button, ConfirmDialog, StatusMessage } from '../../components/ui'
 
 export type Resolution = 'reload' | 'overwrite'
@@ -12,6 +12,11 @@ export function Conflict({
 }) {
   const [decision, setDecision] = useState<Resolution | null>(null)
   const reload = decision === 'reload'
+  const reloadButton = useRef<HTMLButtonElement>(null)
+  // The server response is asynchronous. Focus after React has mounted the notice.
+  useLayoutEffect(() => {
+    reloadButton.current?.focus()
+  }, [])
   return (
     <section className="grid gap-3" aria-label="Conflicting changes">
       <StatusMessage tone="error" announcement="polite">
@@ -19,7 +24,7 @@ export function Conflict({
       </StatusMessage>
       <div className="flex flex-wrap gap-2">
         <Button
-          id="reload-latest"
+          ref={reloadButton}
           compact
           variant="secondary"
           disabled={busy}

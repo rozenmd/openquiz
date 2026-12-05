@@ -186,6 +186,7 @@ test('protects the stale tab’s draft until the host reloads or overwrites', as
   const title = other.getByLabel('Quiz title')
   await expect(title).toBeEditable({ timeout: 20_000 })
 
+  await page.bringToFront()
   await page.getByLabel('Quiz title').fill('Shapes')
   await page.getByRole('button', { name: 'Add question' }).click()
   await page.getByLabel('Question text').fill('Which shape has four equal sides?')
@@ -195,6 +196,7 @@ test('protects the stale tab’s draft until the host reloads or overwrites', as
   await clickSave(page)
   await expectSaved(page)
 
+  await other.bringToFront()
   await title.fill('My draft')
   await clickSave(other)
   const conflict = other.getByRole('region', { name: 'Conflicting changes' })
@@ -216,9 +218,11 @@ test('protects the stale tab’s draft until the host reloads or overwrites', as
   await expect(other.getByRole('button', { name: /Question 2.*four equal sides/ })).toBeVisible()
 
   // A second save in the original tab uses its returned revision, not the first load's.
+  await page.bringToFront()
   await page.getByLabel('Quiz title').fill('Newer title')
   await clickSave(page)
   await expectSaved(page)
+  await other.bringToFront()
   await title.fill('My shapes')
   await clickSave(other)
   await expect(conflict).toBeVisible()
