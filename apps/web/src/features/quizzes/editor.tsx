@@ -5,7 +5,7 @@ import {
 } from '@openquiz/shared'
 import type { Quiz } from '@openquiz/shared'
 import { useBlocker, useHydrated } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button, ScreenHeader, TextField } from '../../components/ui'
 import { blankQuestion, fromQuiz, moveQuestion, starterQuiz, validateDraft } from './draft'
 import type { FieldErrors } from './draft'
@@ -23,23 +23,35 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
   const [attempted, setAttempted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState('')
+  const pendingSave = useRef<ReturnType<typeof saveDraft> | null>(null)
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
   const validation = attempted ? validateDraft(draft) : undefined
   const errors = validation?.ok === false ? validation.errors : noErrors
   const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) => current.pathname !== next.pathname,
+    shouldBlockFn: async ({ current, next }) => {
+      if (current.pathname === next.pathname) {
+        return false
+      }
+      // A sent PUT cannot be discarded. Hold this navigation until its result is
+      // known: leave after success, or ask about the still-local draft on failure.
+      const inFlight = pendingSave.current
+      return inFlight === null || (await inFlight).kind !== 'saved'
+    },
     disabled: !dirty,
     enableBeforeUnload: dirty,
     withResolver: true,
   })
 
   async function save() {
-    if (saving || !dirty) {
+    if (pendingSave.current !== null || !dirty) {
       return
     }
     setSaving(true)
     setFailure('')
-    const result = await saveDraft(quiz.id, draft)
+    const request = saveDraft(quiz.id, draft)
+    pendingSave.current = request
+    const result = await request
+    pendingSave.current = null
     setSaving(false)
     switch (result.kind) {
       case 'failed':

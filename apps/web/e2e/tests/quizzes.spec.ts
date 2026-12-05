@@ -2,6 +2,26 @@ import type { Page } from '@playwright/test'
 import { expect, test } from '../fixtures'
 import { capture } from '../screenshot'
 
+const serverFunctions = '**/_serverFn/**'
+
+async function holdRequests(page: Page, method: 'GET' | 'POST', outcome: 'resume' | 'interrupt') {
+  let release: (() => void) | undefined
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(serverFunctions, async (route) => {
+    if (route.request().method() === method) {
+      await gate
+      if (outcome === 'interrupt') {
+        await route.abort()
+        return
+      }
+    }
+    await route.fallback()
+  })
+  return () => release?.()
+}
+
 async function newQuiz(page: Page) {
   await page.goto('/quizzes')
   await page.getByRole('button', { name: 'New quiz' }).click()
@@ -87,9 +107,15 @@ test('lists, starts and deletes a quiz after confirmation', async ({ page }, inf
   test.slow()
   await newQuiz(page)
   await page.getByLabel('Quiz title').fill('Around the world')
+  const finishSave = await holdRequests(page, 'POST', 'resume')
   await page.getByRole('button', { name: 'Save changes' }).click()
-  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
-  await page.getByRole('link', { name: 'Your quizzes' }).click()
+  try {
+    await page.getByRole('link', { name: 'Your quizzes' }).click()
+    await expect(page.getByText('Saving…', { exact: true })).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  } finally {
+    finishSave()
+  }
   await expect(page.getByRole('link', { name: 'Around the world' })).toBeVisible()
   await expect(page.getByText('1 question', { exact: true })).toBeVisible()
   await expect(page.locator('time')).toHaveAttribute('datetime', /T/)
@@ -106,7 +132,15 @@ test('lists, starts and deletes a quiz after confirmation', async ({ page }, inf
   await expect(remove).toBeFocused()
   await page.keyboard.press('Enter')
   await capture(page, info, 'quiz-delete-confirmation')
+  const finishDelete = await holdRequests(page, 'POST', 'resume')
   await dialog.getByRole('button', { name: 'Delete quiz' }).click()
+  try {
+    const title = page.getByRole('link', { name: 'Around the world' })
+    await expect(title).toBeDisabled()
+    await expect(title).not.toHaveAttribute('href', /./)
+  } finally {
+    finishDelete()
+  }
   await expect(page.getByText('No quizzes yet')).toBeVisible()
   await capture(page, info, 'quiz-library-empty')
 })
@@ -115,29 +149,18 @@ test('keeps input after a failed save and guards discarding it', async ({ page }
   await newQuiz(page)
   const title = page.getByLabel('Quiz title')
   await title.fill('A draft')
-  // Interrupt one browser-to-web request only; no fake success response.
-  let resume: (() => void) | undefined
-  const gate = new Promise<void>((resolve) => {
-    resume = resolve
-  })
-  await page.route('**/*', async (route) => {
-    if (route.request().method() === 'POST') {
-      await gate
-      await route.abort()
-    } else {
-      await route.fallback()
-    }
-  })
+  const finish = await holdRequests(page, 'POST', 'interrupt')
   await page.getByRole('button', { name: 'Save changes' }).click()
   try {
     await expect(page.getByText('Saving…', { exact: true })).toBeVisible()
     await expect(title).toBeDisabled()
+    await page.getByRole('link', { name: 'Your quizzes' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
   } finally {
-    resume?.()
+    finish()
   }
   await expect(page.getByText(/Save failed/)).toBeVisible()
   await expect(title).toHaveValue('A draft')
-  await page.getByRole('link', { name: 'Your quizzes' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Discard changes' }).click()
   await expect(page.getByRole('link', { name: 'A draft' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'New quiz' })).toBeVisible()
@@ -193,24 +216,16 @@ test('wraps quiz content on narrow and enlarged screens', async ({ page }, info)
 
 test('retries a failed library load without showing an empty library', async ({ page }) => {
   await newQuiz(page)
-  let resume: (() => void) | undefined
-  const gate = new Promise<void>((resolve) => {
-    resume = resolve
-  })
-  const boundary = '**/_serverFn/**'
-  await page.route(boundary, async (route) => {
-    await gate
-    await route.abort()
-  })
+  const finish = await holdRequests(page, 'GET', 'interrupt')
   await page.getByRole('link', { name: 'Your quizzes' }).press('Enter')
   try {
     await expect(page.getByText('Loading…', { exact: true })).toBeVisible()
   } finally {
-    resume?.()
+    finish()
   }
   await expect(page.getByText('Could not load quizzes.', { exact: true })).toBeVisible()
   await expect(page.getByText('No quizzes yet')).toHaveCount(0)
-  await page.unroute(boundary)
+  await page.unroute(serverFunctions)
   await page.getByRole('button', { name: 'Try again' }).press('Enter')
   await expect(page.getByRole('link', { name: 'Untitled quiz (sample)' })).toBeVisible()
 })

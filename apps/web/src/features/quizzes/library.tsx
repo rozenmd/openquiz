@@ -62,7 +62,7 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
             setError(`Could not delete quiz: ${result.message}`)
             break
           }
-          await router.invalidate()
+          await router.invalidate({ filter: (match) => match.routeId === '/quizzes/' })
           const nextQuiz = quizzes.find((quiz) => quiz.id !== action.id)
           requestAnimationFrame(() =>
             document.getElementById(nextQuiz ? `edit-${nextQuiz.id}` : 'new-quiz')?.focus(),
@@ -111,6 +111,7 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
                 <div className="min-w-0">
                   <h2 className="max-w-[56ch] text-heading font-semibold text-balance wrap-anywhere">
                     <Link
+                      disabled={pending !== null}
                       className="inline-flex min-h-12 items-center underline decoration-ink/40 underline-offset-4 hover:decoration-ink sm:min-h-9"
                       to="/quizzes/$quizId"
                       id={`edit-${quiz.id}`}
