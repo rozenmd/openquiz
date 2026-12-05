@@ -9,7 +9,9 @@ import { useRef, useState } from 'react'
 import { Button, ConfirmDialog, ScreenHeader, StatusMessage, TextField } from '../../components/ui'
 import { blankQuestion, fromQuiz, moveQuestion, starterQuiz, validateDraft } from './draft'
 import type { FieldErrors } from './draft'
-import { saveDraft } from './actions'
+import { reloadDraft, saveDraft } from './actions'
+import { Conflict } from './conflict'
+import type { Resolution } from './conflict'
 import { QuestionFields, focusField } from './question-fields'
 import { LibraryLink, QuizScreen, RemoveField } from './screens'
 
@@ -21,9 +23,12 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
   const [draft, setDraft] = useState(saved)
   const [expanded, setExpanded] = useState<string | undefined>(draft.questions[0]?.key)
   const [attempted, setAttempted] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const [revision, setRevision] = useState(quiz.updatedAt)
+  const [conflict, setConflict] = useState(false)
+  const [operation, setOperation] = useState<'save' | Resolution | null>(null)
+  const busy = operation !== null
   const [failure, setFailure] = useState('')
-  const pendingSave = useRef<ReturnType<typeof saveDraft> | null>(null)
+  const pending = useRef<ReturnType<typeof saveDraft> | null>(null)
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
   const validation = attempted ? validateDraft(draft) : undefined
   const errors = validation?.ok === false ? validation.errors : noErrors
@@ -34,26 +39,36 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
       }
       // A sent PUT cannot be discarded. Hold this navigation until its result is
       // known: leave after success, or ask about the still-local draft on failure.
-      const inFlight = pendingSave.current
-      return inFlight === null || (await inFlight).kind !== 'saved'
+      const inFlight = pending.current
+      return inFlight === null || (await inFlight).kind !== 'synced'
     },
     disabled: !dirty,
     enableBeforeUnload: dirty,
     withResolver: true,
   })
 
-  async function save() {
-    if (pendingSave.current !== null || !dirty) {
+  async function sync(action: 'save' | Resolution) {
+    if (
+      pending.current !== null ||
+      (action !== 'reload' && !dirty) ||
+      (action === 'save' ? conflict : !conflict)
+    ) {
       return
     }
-    setSaving(true)
+    setOperation(action)
     setFailure('')
-    const request = saveDraft(quiz.id, draft)
-    pendingSave.current = request
+    const request =
+      action === 'reload'
+        ? reloadDraft(quiz.id)
+        : saveDraft(quiz.id, draft, action === 'overwrite' ? 'overwrite' : revision)
+    pending.current = request
     const result = await request
-    pendingSave.current = null
-    setSaving(false)
+    pending.current = null
+    setOperation(null)
     switch (result.kind) {
+      case 'conflict':
+        setConflict(true)
+        break
       case 'failed':
         setFailure(result.message)
         break
@@ -68,7 +83,9 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
         }
         break
       }
-      case 'saved': {
+      case 'synced': {
+        setRevision(result.quiz.updatedAt)
+        setConflict(false)
         const next = fromQuiz(result.quiz)
         // The API can assign new question IDs on PUT. Keep the same question open.
         const openIndex = draft.questions.findIndex((q) => q.key === expanded)
@@ -81,7 +98,8 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
     }
   }
 
-  const status = saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'
+  const status =
+    operation === 'reload' ? 'Reloading…' : busy ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'
   return (
     <QuizScreen>
       <LibraryLink />
@@ -94,18 +112,19 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
             </p>
             <Button
               compact
-              pending={saving}
+              pending={operation === 'save'}
               size="lg"
               type="submit"
               form="quiz-editor"
-              disabled={saving || !dirty}
+              disabled={busy || !dirty || conflict}
             >
               Save changes
             </Button>
           </div>
         }
       />
-      {failure && dirty ? (
+      {conflict ? <Conflict busy={busy} dirty={dirty} onResolve={sync} /> : null}
+      {failure ? (
         <StatusMessage tone="error" announcement="polite">
           {failure}
         </StatusMessage>
@@ -115,10 +134,10 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
         noValidate
         onSubmit={(event) => {
           event.preventDefault()
-          void save()
+          void sync('save')
         }}
       >
-        <fieldset disabled={!hydrated || saving} className="grid min-w-0 gap-6">
+        <fieldset disabled={!hydrated || busy} className="grid min-w-0 gap-6">
           <TextField
             compact
             id="title"
