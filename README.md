@@ -8,16 +8,21 @@ web → API health check; the game itself is not built yet.
 
 ## Stack
 
-- **Web** (`apps/web`): TanStack Start (React) on Cloudflare Workers, built with Vite and
-  `@cloudflare/vite-plugin`.
+- **Web** (`apps/web`): TanStack Start (React) on Cloudflare Workers, built with Vite+ (Vite and
+  Rolldown) and `@cloudflare/vite-plugin`.
 - **API** (`apps/api`): Hono on Cloudflare Workers, with Effect for services and business logic.
 - **Shared** (`packages/shared`): Effect Schema contracts used by both apps and (later) the
   realtime protocol.
 
+[Vite+](https://viteplus.dev) (`vite-plus`) is the repository's single toolchain: `vp dev` and
+`vp build` run the web app, `vp test` runs Vitest, and `vp check` runs Oxlint and Oxfmt. It is a
+devDependency, so no global CLI install is needed.
+
 ## Quick start
 
-Requirements: Node 24 (see `.nvmrc`) and pnpm 12 (pinned via `packageManager`; run
-`corepack enable` if you don't have pnpm).
+Requirements: Node 26 (see `.nvmrc`) and pnpm 12 (pinned via `packageManager`). Corepack no
+longer ships with Node, so if you don't have pnpm, install it first with
+`npm install --global corepack` and then run `corepack enable`.
 
 ```bash
 pnpm install
@@ -35,14 +40,16 @@ production it calls it through the `API` service binding declared in `apps/web/w
 
 ## Commands
 
-| Command          | What it does                                                       |
-| ---------------- | ------------------------------------------------------------------ |
-| `pnpm dev`       | Run the web and API dev servers together                           |
-| `pnpm build`     | Build the web app and bundle the API (`wrangler deploy --dry-run`) |
-| `pnpm typecheck` | TypeScript across every package                                    |
-| `pnpm test`      | Vitest across every package                                        |
-| `pnpm lint`      | Biome lint + format check                                          |
-| `pnpm lint:fix`  | Biome lint + format, applying safe fixes                           |
+| Command             | What it does                                                        |
+| ------------------- | ------------------------------------------------------------------- |
+| `pnpm dev`          | Run the web and API dev servers together                            |
+| `pnpm build`        | `vp build` for the web app, `wrangler deploy --dry-run` for the API |
+| `pnpm typecheck`    | TypeScript across every package                                     |
+| `pnpm test`         | `vp test` (Vitest) across every package                             |
+| `pnpm lint`         | `vp check`: Oxlint lint plus Oxfmt format check (fails on both)     |
+| `pnpm lint:fix`     | `vp check --fix`: apply formatting and safe lint fixes              |
+| `pnpm format`       | `vp fmt --write .`: format the repository                           |
+| `pnpm format:check` | `vp fmt --check .`: check formatting without writing                |
 
 ## Layout
 
