@@ -17,14 +17,18 @@ export function JoinCode({ code, label = 'Join code', size = 'md', className }: 
 
   return (
     <div className={cn('flex flex-col items-center gap-1', className)}>
-      <p className="text-label font-semibold uppercase text-ink-muted">{label}</p>
+      <p className="text-label font-semibold text-ink-muted">{label}</p>
       <p
         className={cn(
-          'font-mono font-bold text-ink',
-          size === 'lg' ? 'text-code' : 'text-title tracking-[0.12em]',
+          'max-w-full font-mono font-bold text-ink tabular-nums',
+          size === 'lg' ? 'text-code' : 'text-title',
         )}
       >
-        <span aria-hidden="true">{groups.join(' ')}</span>
+        <span aria-hidden="true" className="flex flex-wrap justify-center gap-x-[0.5ch]">
+          {groups.map((group, index) => (
+            <span key={`${index}-${group}`}>{group}</span>
+          ))}
+        </span>
         <span className="sr-only">{digits.split('').join(' ')}</span>
       </p>
     </div>
