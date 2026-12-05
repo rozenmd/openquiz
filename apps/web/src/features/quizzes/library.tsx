@@ -1,6 +1,6 @@
 import { MAX_QUESTIONS_PER_QUIZ, MIN_QUESTIONS_PER_QUIZ } from '@openquiz/shared'
 import type { QuizSummary } from '@openquiz/shared'
-import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { Link, useHydrated, useNavigate, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Button, EmptyState, ScreenHeader, StatusMessage } from '../../components/ui'
 import { createGame, createQuiz, deleteQuiz } from '../../server/openquiz'
@@ -15,6 +15,7 @@ const dateFormat = new Intl.DateTimeFormat('en', {
 type Pending = { type: 'create' } | { type: 'start' | 'delete'; id: string }
 
 export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }) {
+  const hydrated = useHydrated()
   const navigate = useNavigate()
   const router = useRouter()
   const [pending, setPending] = useState<Pending | null>(null)
@@ -72,7 +73,7 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
     <Button
       id="new-quiz"
       size="lg"
-      disabled={pending !== null}
+      disabled={!hydrated || pending !== null}
       onClick={() => void run({ type: 'create' })}
     >
       {pending?.type === 'create' ? 'Creating…' : 'New quiz'}
@@ -120,6 +121,7 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
                   <Button
                     variant="secondary"
                     disabled={
+                      !hydrated ||
                       pending !== null ||
                       quiz.questionCount < MIN_QUESTIONS_PER_QUIZ ||
                       quiz.questionCount > MAX_QUESTIONS_PER_QUIZ
@@ -132,7 +134,7 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
                   </Button>
                   <Button
                     variant="ghost"
-                    disabled={pending !== null}
+                    disabled={!hydrated || pending !== null}
                     onClick={() => setDeleting(quiz)}
                   >
                     {pending?.type === 'delete' && pending.id === quiz.id ? 'Deleting…' : 'Delete'}

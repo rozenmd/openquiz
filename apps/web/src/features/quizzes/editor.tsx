@@ -4,7 +4,7 @@ import {
   QUIZ_TITLE_MAX_LENGTH,
 } from '@openquiz/shared'
 import type { Quiz } from '@openquiz/shared'
-import { useBlocker } from '@tanstack/react-router'
+import { useBlocker, useHydrated } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Button, ScreenHeader, TextField } from '../../components/ui'
 import { blankQuestion, fromQuiz, moveQuestion, starterQuiz, validateDraft } from './draft'
@@ -16,6 +16,7 @@ import { Confirm, LibraryLink, QuizScreen, RemoveField } from './screens'
 const noErrors: FieldErrors = new Map()
 
 export function QuizEditor({ quiz }: { quiz: Quiz }) {
+  const hydrated = useHydrated()
   const [saved, setSaved] = useState(() => fromQuiz(quiz))
   const [draft, setDraft] = useState(saved)
   const [expanded, setExpanded] = useState<string | undefined>(draft.questions[0]?.key)
@@ -98,7 +99,7 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
           void save()
         }}
       >
-        <fieldset disabled={saving} className="grid min-w-0 gap-6">
+        <fieldset disabled={!hydrated || saving} className="grid min-w-0 gap-6">
           <TextField
             id="title"
             name="title"
