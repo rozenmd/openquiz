@@ -20,8 +20,8 @@ Run from the repository root:
 - `pnpm build` — `vp build` for web, `wrangler deploy --dry-run` for API
 - `pnpm typecheck` — `tsc --noEmit` in every package
 - `pnpm test` — `vp test` (Vitest) in every package
-- `pnpm lint` — `vp check`: Oxlint lint plus Oxfmt format check; fails on lint errors or
-  unformatted files
+- `pnpm lint` — `vp check`: Oxlint lint plus Oxfmt format check; fails on lint errors,
+  lint warnings or unformatted files
 - `pnpm lint:fix` — `vp check --fix`: applies formatting and safe lint fixes
 - `pnpm format` — `vp fmt --write .`; `pnpm format:check` checks without writing
 - `pnpm --filter @openquiz/web cf-typegen` — regenerate the web Worker `Env` types after
@@ -40,7 +40,9 @@ Vite+ (`vite-plus`) is the repository's toolchain and is a root devDependency. R
 `vp` through pnpm, so neither contributors nor CI need a global install or a setup action. Lint
 and format configuration lives in the root `vite.config.ts` (`lint` and `fmt` blocks); package
 `vite.config.ts` files keep the Vite plugin configuration and `vitest.config.ts` files keep the
-test includes. Tests import from `vite-plus/test`, not from `vitest`, so every package shares the
+test includes. The `lint` block extends `@cloudflare/oxlint-config`'s Vite+ entry, so Oxlint
+rules and type-aware options come from that preset; keep only project-specific ignores and
+justified rule overrides in `vite.config.ts`. Tests import from `vite-plus/test`, not from `vitest`, so every package shares the
 Vitest copy bundled with Vite+.
 
 The generated `apps/web/src/routeTree.gen.ts` and `apps/web/worker-configuration.d.ts` are
