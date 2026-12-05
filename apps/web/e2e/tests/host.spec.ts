@@ -78,7 +78,10 @@ test('lost connection keeps the last board locked until a fresh view', async ({ 
   await page.evaluate(() => window.hostFixture.show('question'))
   await expect(reveal).toBeEnabled()
   await reveal.click()
-  await page.evaluate(() => window.hostFixture.fake.fail('wrong_phase', 'Wait for the next view.'))
+  await page.evaluate(() => {
+    window.hostFixture.fake.fail('wrong_phase', 'Wait for the next view.')
+    window.hostFixture.show('question')
+  })
   await expect(page.getByRole('alert')).toHaveText('Wait for the next view.')
   await expect(reveal).toBeEnabled()
 })
@@ -131,3 +134,38 @@ for (const [state, heading] of [
     await expect(page.getByText('Reconnecting…')).toHaveCount(0)
   })
 }
+
+test('read and operate every phase in a narrow or enlarged view', async ({ page }, testInfo) => {
+  const phone = testInfo.project.name === 'phone'
+  await page.setViewportSize({ width: phone ? 320 : 1280, height: phone ? 844 : 800 })
+  await page.emulateMedia({ colorScheme: phone ? 'dark' : 'light', reducedMotion: 'reduce' })
+  await page.goto(fixture)
+  await page.getByRole('button', { name: 'Start', exact: true }).waitFor()
+  if (!phone) {
+    await page.evaluate(() => {
+      document.documentElement.style.zoom = '2'
+    })
+  }
+  for (const [phase, name] of [
+    ['lobby', 'Start'],
+    ['question', 'Reveal answer'],
+    ['reveal', 'Next'],
+    ['leaderboard', 'Next question'],
+    ['final', 'Back to my quizzes'],
+  ] as const) {
+    await page.evaluate((next) => window.hostFixture.show(next), phase)
+    const primary = page.getByRole(phase === 'final' ? 'link' : 'button', { name, exact: true })
+    await expect(primary).toBeEnabled()
+    await primary.focus()
+    await expect(primary).toBeFocused()
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
+    if (phase === 'final') {
+      break
+    }
+    await page.keyboard.press('Enter')
+    await expect(primary).not.toBeVisible()
+  }
+  expect(await sent(page)).toEqual(['host.start', 'host.advance', 'host.advance', 'host.advance'])
+})

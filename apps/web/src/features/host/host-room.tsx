@@ -1,7 +1,8 @@
 import type { ErrorCode, HostView } from '@openquiz/shared'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { HostScreen, StatusMessage } from '../../components/ui'
 import type { RoomConnection, RoomConnectionStatus } from '../../lib/room-connection'
+import { createRoomConnection } from '../../lib/room-connection'
 import { useRoomConnection } from '../../lib/use-room-connection'
 import { useHostControls } from './host-controls'
 import { Lobby, PhaseHeader, QuizzesLink, Round, Scores, phaseLabel } from './host-phases'
@@ -47,8 +48,12 @@ type HostRoomProps = {
   origin?: string
 }
 
-export function HostRoom({ joinCode, connection, origin }: HostRoomProps) {
-  const snapshot = useRoomConnection({ joinCode, role: 'host', ...(connection && { connection }) })
+export function HostRoom({ joinCode, connection: injected, origin }: HostRoomProps) {
+  const connection = useMemo(
+    () => injected ?? createRoomConnection({ joinCode, role: 'host' }),
+    [injected, joinCode],
+  )
+  const snapshot = useRoomConnection({ joinCode, role: 'host', connection })
   const { view: frame, error, status } = snapshot
   const view = frame?.role === 'host' ? frame : null
 
@@ -60,7 +65,8 @@ export function HostRoom({ joinCode, connection, origin }: HostRoomProps) {
   }
   const ready = status === 'open' && view !== null && view !== offlineView
   const phase = view === null ? '' : phaseLabel(view)
-  const controls = useHostControls(phase, ready, snapshot)
+  const controls = useHostControls(phase, ready, connection)
+  const message = error?.message ?? controls.error
 
   if (isTerminal(status) && error !== null) {
     return <Unavailable {...error} />
@@ -78,7 +84,7 @@ export function HostRoom({ joinCode, connection, origin }: HostRoomProps) {
       <p role="status" aria-atomic="true" className="sr-only">
         {phase}
       </p>
-      {error === null ? null : <StatusMessage tone="error">{error.message}</StatusMessage>}
+      {message === null ? null : <StatusMessage tone="error">{message}</StatusMessage>}
       {view === null ? (
         <>
           <h1 className="max-w-[35ch] text-display font-semibold tracking-tight">Game room</h1>

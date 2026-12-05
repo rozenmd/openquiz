@@ -1,29 +1,35 @@
 import type { ClientMessage } from '@openquiz/shared'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/ui'
-import type { RoomConnectionSnapshot } from '../../lib/use-room-connection'
+import type { RoomConnection } from '../../lib/room-connection'
 
 type Command = Extract<ClientMessage['type'], 'host.start' | 'host.advance' | 'host.end'>
 
-type Request = {
-  command: Command
-  phaseKey: string
-  errorAtSend: RoomConnectionSnapshot['error']
-}
+type Request =
+  | { state: 'pending'; command: Command; phaseKey: string }
+  | { state: 'rejected'; message: string; phaseKey: string }
 
-/** A roster/count update is not an acknowledgement. Wait for a phase change or a new error. */
-export function useHostControls(
-  phaseKey: string,
-  ready: boolean,
-  { error, send }: Pick<RoomConnectionSnapshot, 'error' | 'send'>,
-) {
-  const [pending, setPending] = useState<Request | null>(null)
-  if (
-    pending !== null &&
-    (!ready || pending.phaseKey !== phaseKey || pending.errorAtSend !== error)
-  ) {
-    setPending(null)
+/** A roster/count update is not an acknowledgement. Wait for a phase change or a rejection. */
+export function useHostControls(phaseKey: string, ready: boolean, connection: RoomConnection) {
+  const [request, setRequest] = useState<Request | null>(null)
+  if (request !== null && (!ready || request.phaseKey !== phaseKey)) {
+    setRequest(null)
   }
+  // Observe rejection itself, not just the last snapshot. A roster broadcast
+  // can arrive in the same React batch and clear the snapshot's error.
+  useEffect(
+    () =>
+      connection.subscribe((event) => {
+        if (event.type === 'error') {
+          setRequest((current) =>
+            current?.state === 'pending'
+              ? { state: 'rejected', phaseKey: current.phaseKey, message: event.message }
+              : current,
+          )
+        }
+      }),
+    [connection],
+  )
 
   // A local room can acknowledge Next between the two clicks of a double-click.
   // Keep a short interlock across phases so that second click can't advance again.
@@ -40,15 +46,21 @@ export function useHostControls(
     return () => window.clearTimeout(timer)
   }, [cooldown])
 
-  const disabled = !ready || pending !== null || cooldown
+  const pending = request?.state === 'pending' ? request.command : undefined
+  const disabled = !ready || pending !== undefined || cooldown
   return {
     disabled,
-    pending: pending?.command,
+    pending,
+    error: request?.state === 'rejected' ? request.message : null,
     perform(command: Command) {
-      if (!disabled && !locked.current && send({ type: command })) {
-        locked.current = true
-        setCooldown(true)
-        setPending({ phaseKey, command, errorAtSend: error })
+      if (disabled || locked.current) {
+        return
+      }
+      locked.current = true
+      setCooldown(true)
+      setRequest({ state: 'pending', phaseKey, command })
+      if (!connection.send({ type: command })) {
+        setRequest(null)
       }
     },
   }
