@@ -24,7 +24,7 @@ export function PlayerChip({ name, className }: PlayerChipProps) {
       >
         {initial}
       </span>
-      <span className="truncate text-small font-semibold">{name}</span>
+      <span className="min-w-0 truncate text-small font-semibold">{name}</span>
     </li>
   )
 }

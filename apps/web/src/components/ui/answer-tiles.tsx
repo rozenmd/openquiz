@@ -38,6 +38,12 @@ const STATE_TEXT: Partial<Record<AnswerTileState, string>> = {
   selected: 'Selected',
 }
 
+const STATE_ICONS: Partial<Record<AnswerTileState, typeof SparkIcon>> = {
+  correct: CheckIcon,
+  wrong: CrossIcon,
+  selected: DotIcon,
+}
+
 function SparkIcon({ className }: SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
@@ -130,14 +136,7 @@ type TileContentProps = {
 
 function TileContent({ choice, index, state, layout, count }: TileContentProps) {
   const Icon = TILE_ICONS[index % TILE_ICONS.length] ?? SparkIcon
-  const StateIcon =
-    state === 'correct'
-      ? CheckIcon
-      : state === 'wrong'
-        ? CrossIcon
-        : state === 'selected'
-          ? DotIcon
-          : null
+  const StateIcon = STATE_ICONS[state] ?? null
   const hiddenState = STATE_TEXT[state]
   const compact = layout === 'phone'
 

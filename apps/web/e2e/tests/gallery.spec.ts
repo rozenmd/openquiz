@@ -25,6 +25,10 @@ test('gallery renders components and answer states', async ({ page }, testInfo) 
   await expect(page.getByRole('timer').first()).toBeVisible()
   await expect(page.getByText('Time’s up')).toBeVisible()
 
+  const invalidNickname = page.getByRole('textbox', { name: 'Nickname' }).nth(1)
+  await expect(invalidNickname).toHaveAttribute('aria-invalid', 'true')
+  await expect(invalidNickname).toHaveAttribute('aria-describedby', /-error$/)
+
   await page.getByRole('button', { name: 'Dark' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.getByRole('button', { name: 'Light' }).click()

@@ -175,12 +175,7 @@ function Gallery() {
       <Section id="inputs" title="Inputs">
         <div className="grid gap-6 md:grid-cols-2">
           <TextField label="Nickname" hint="Up to 16 characters" defaultValue="Ada" />
-          <TextField
-            label="Nickname"
-            error="Choose a nickname"
-            defaultValue=""
-            aria-describedby={undefined}
-          />
+          <TextField label="Nickname" error="Choose a nickname" defaultValue="" />
         </div>
         <Panel title="Join code">
           <div className="flex flex-col gap-4">
