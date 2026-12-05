@@ -162,7 +162,7 @@ function PlayerSeat({
       ) : view.phase === 'reveal' ? (
         <RevealScreen view={view} />
       ) : (
-        <StandingsScreen view={view} connected={connected} />
+        <StandingsScreen view={view} />
       )}
     </PlayerFrame>
   )

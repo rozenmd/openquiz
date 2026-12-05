@@ -135,6 +135,9 @@ const controls = {
   sent(): Array<ClientMessage> {
     return connections.flatMap((connection) => connection.sent)
   },
+  drop() {
+    current().disconnect()
+  },
   reconnect() {
     current().connect()
   },

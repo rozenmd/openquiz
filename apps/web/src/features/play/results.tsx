@@ -59,13 +59,7 @@ export function RevealScreen({ view }: { view: PlayerRevealView }) {
   )
 }
 
-export function StandingsScreen({
-  view,
-  connected,
-}: {
-  view: PlayerLeaderboardView | PlayerFinalView
-  connected: boolean
-}) {
+export function StandingsScreen({ view }: { view: PlayerLeaderboardView | PlayerFinalView }) {
   const final = view.phase === 'final'
   const ahead = justAhead(view.leaderboard, view.rank)
   return (
@@ -85,8 +79,7 @@ export function StandingsScreen({
       </section>
       {final ? (
         <a
-          href={connected ? '/' : undefined}
-          aria-disabled={connected ? undefined : true}
+          href="/"
           className="inline-flex min-h-14 items-center justify-center rounded-pill bg-brand px-5 text-heading font-semibold text-brand-ink"
         >
           Join another game

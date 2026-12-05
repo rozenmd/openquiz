@@ -392,3 +392,13 @@ test('a failed send or rejected answer can be retried without waiting for a new 
   await view(page, 'confirmed')
   await expect(page.getByText('Answer locked in', { exact: true })).toBeVisible()
 })
+
+test('a player can leave a finished game even if its connection drops', async ({ page }, info) => {
+  await page.goto(fixtureUrl + 'final')
+  const leave = page.getByRole('link', { name: 'Join another game' })
+  await expect(leave).toBeVisible()
+  await page.evaluate(() => window.playerFixture.drop())
+  await expect(page.getByText('Reconnecting…', { exact: true })).toBeVisible()
+  await press(leave, info.project.name === 'phone')
+  await expect(heading(page, 'Join a game')).toBeVisible()
+})
