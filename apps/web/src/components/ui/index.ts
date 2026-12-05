@@ -3,6 +3,8 @@ export type { AnswerChoice, AnswerLayout, AnswerTileState, AnswerTilesProps } fr
 export { Button } from './button'
 export type { ButtonProps, ButtonSize, ButtonVariant } from './button'
 export { cn } from './cn'
+export { ConfirmDialog } from './confirm-dialog'
+export type { ConfirmDialogProps } from './confirm-dialog'
 export { Countdown } from './countdown'
 export type { CountdownProps } from './countdown'
 export { JoinCode } from './join-code'

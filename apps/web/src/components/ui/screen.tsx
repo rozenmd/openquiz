@@ -15,7 +15,7 @@ export function PhoneScreen({ children, className, as: Tag = 'main' }: ScreenShe
   return (
     <Tag
       className={cn(
-        'mx-auto flex min-h-dvh w-full max-w-[30rem] flex-col gap-6 px-safe pt-safe pb-safe',
+        'grid min-h-dvh w-full grid-cols-[minmax(0,30rem)] content-start justify-center gap-6 px-safe pt-safe pb-safe',
         className,
       )}
     >
@@ -32,7 +32,7 @@ export function HostScreen({ children, className, as: Tag = 'main' }: ScreenShel
   return (
     <Tag
       className={cn(
-        'mx-auto flex min-h-dvh w-full max-w-[96rem] flex-col gap-8 px-6 py-10 md:px-12',
+        'grid min-h-dvh w-full grid-cols-[minmax(0,90rem)] content-start justify-center gap-6 px-safe pt-safe pb-safe md:gap-10 md:p-12',
         className,
       )}
     >
@@ -60,11 +60,13 @@ export function ScreenHeader({
 
   return (
     <header className={cn('flex flex-wrap items-end justify-between gap-4', className)}>
-      <div className="flex flex-col gap-1">
+      <div className="flex min-w-0 flex-col gap-1">
         {eyebrow === undefined ? null : (
-          <p className="text-label font-semibold uppercase text-ink-muted">{eyebrow}</p>
+          <p className="max-w-[56ch] text-label wrap-anywhere">{eyebrow}</p>
         )}
-        <Heading className="text-title font-extrabold tracking-tight text-balance">{title}</Heading>
+        <Heading className="max-w-[32ch] text-title font-semibold text-balance wrap-anywhere">
+          {title}
+        </Heading>
       </div>
       {actions}
     </header>

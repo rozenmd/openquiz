@@ -259,56 +259,26 @@ must keep passing for both Workers.
 
 ## Web UI
 
-### Styling
+Import the shared components from `apps/web/src/components/ui`. `PhoneScreen`, `HostScreen` and
+`ScreenHeader` lay out a page; `Panel` groups related content. `src/styles/app.css` in the web
+app supplies their Tailwind tokens, including `bg-canvas`, `text-ink`, `text-ink-muted`,
+`border-line` (divider) and `border-control` (field edge). Colours follow the OS. Run `pnpm dev`
+and visit `/gallery` to try the components, including their light and dark appearances.
 
-The web app uses Tailwind CSS v4 through `@tailwindcss/vite`. Design tokens live in
-`apps/web/src/styles/app.css`:
-
-- semantic colours are CSS variables declared with `light-dark()` (`--canvas`, `--surface`,
-  `--surface-2`, `--ink`, `--ink-muted`, `--line`, `--brand`, `--brand-ink`, `--danger*`,
-  `--success*`, `--tile-coral|amber|teal|violet`, `--on-tile`, `--focus`). `color-scheme` follows
-  the OS, and `<html data-theme="light|dark">` overrides it. Use the generated utilities
-  (`bg-surface`, `text-ink-muted`, `border-line`, ...) instead of raw colour values.
-- type scale: `text-label`, `text-small`, `text-body`, `text-heading`, `text-title`,
-  `text-display`, `text-code`. Fonts are system stacks only; do not add webfonts or third-party
-  assets.
-- radius: `rounded-tile`, `rounded-card`, `rounded-pill`; spacing uses Tailwind's 4px scale.
-- `px-safe`, `pt-safe`, `pb-safe` add safe-area padding and `min-h-dvh` fills the dynamic
-  viewport. The root route sets `viewport-fit=cover` for those insets.
-
-Phone-first rules:
-
-- build the phone layout first; the host screen is the same components at larger sizes.
-- controls are at least 44px tall (`min-h-11`) and inputs never drop below 16px, so iOS does not
-  zoom on focus. The base CSS enforces both.
-- no filler or marketing copy in product screens or the gallery: headings, field labels, button
-  labels and status text only.
-- motion must stay optional: transitions are short and the base CSS disables them under
-  `prefers-reduced-motion`.
-- answer tiles carry state with shape and icon as well as colour (spark, ring, triangle, square;
-  check, cross and dot when selected or revealed).
-
-### Components
-
-`apps/web/src/components/ui/` exports:
-
-- `PhoneScreen`, `HostScreen`, `ScreenHeader` — page shells and a heading/eyebrow/actions header.
-- `Button` — `variant` primary|secondary|ghost|danger, `size` md|lg, `fullWidth`; defaults to a
-  44px tap target and `type="button"`.
-- `TextField` — `label`, `hint`, `error`; wires the label, `aria-invalid` and `aria-describedby`.
-- `JoinCodeInput` — six-digit numeric field (`inputMode="numeric"`, `autoComplete="one-time-code"`).
-- `Panel` — card with optional `title`, `actions` and `tone` default|quiet|brand.
-- `AnswerTiles` — `choices`, `layout` phone|host, `selectedId`, `correctId`, `onSelect`,
-  `disabled`, `counts`; interactive on phones, a display grid on the host screen.
-- `Countdown` — `endsAt` absolute timestamp, `totalMs`, `label`, `onEnd`; announces the end once.
-- `JoinCode` — grouped, screen-reader-friendly code in md/lg sizes.
-- `PlayerChip`, `PlayerList` — lobby nicknames and count, with an empty state.
-- `LeaderboardRow`, `Leaderboard` — ranked scores with an optional highlighted row.
-- `StatusMessage`, `EmptyState` — neutral/success/error status and empty placeholders.
-
-Import from `components/ui`; do not restyle these components from routes. Add a component only
-when a screen needs it. The dev-only gallery at `/gallery` renders every component and state and
-answers with a 404 in production builds.
+- `Button` supports `md` and `lg`, `pending`, `startIcon`/`endIcon` and an editor `compact` mode.
+  For a destructive action, open `ConfirmDialog` with `open`, `onOpenChange`, `title`,
+  `description`, `confirmLabel` and `onConfirm`. Its optional `triggerRef` restores focus.
+- `TextField` links its `label`, `hint` and `error` to the input. `JoinCodeInput` accepts a
+  controlled `value`/`onChange`; its form `name` defaults to `code`.
+- `AnswerTiles` takes `choices`, `selectedId`, `correctId` and optional `counts`. Supply
+  `onSelect` for a playable set. While reconnecting, pass `disabled` and show a `StatusMessage`
+  next to the last view. `Countdown` takes a deadline (`endsAt`) and optional `totalMs`.
+- `PlayerList` takes nicknames; `Leaderboard` takes `{ id, name, score, rank? }` entries. Pass
+  the server's `rank` for ties and `highlightId` for the current player. `JoinCode` displays
+  a code in groups for reading aloud.
+- `StatusMessage` supports `neutral`, `loading`, `success` and `error`. Set
+  `announcement="polite"` for a wrong answer; omit it for an urgent error. `EmptyState` takes
+  a `label` and an optional `action`.
 
 ## Browser tests
 
