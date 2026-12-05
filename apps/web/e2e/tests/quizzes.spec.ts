@@ -190,3 +190,27 @@ test('wraps quiz content on narrow and enlarged screens', async ({ page }, info)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeFocused()
 })
+
+test('retries a failed library load without showing an empty library', async ({ page }) => {
+  await newQuiz(page)
+  let resume: (() => void) | undefined
+  const gate = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  const boundary = '**/_serverFn/**'
+  await page.route(boundary, async (route) => {
+    await gate
+    await route.abort()
+  })
+  await page.getByRole('link', { name: 'Your quizzes' }).press('Enter')
+  try {
+    await expect(page.getByText('Loading…', { exact: true })).toBeVisible()
+  } finally {
+    resume?.()
+  }
+  await expect(page.getByText('Could not load quizzes.', { exact: true })).toBeVisible()
+  await expect(page.getByText('No quizzes yet')).toHaveCount(0)
+  await page.unroute(boundary)
+  await page.getByRole('button', { name: 'Try again' }).press('Enter')
+  await expect(page.getByRole('link', { name: 'Untitled quiz (sample)' })).toBeVisible()
+})
