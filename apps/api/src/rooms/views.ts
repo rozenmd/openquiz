@@ -1,52 +1,105 @@
-import type { HostLobbyView, PlayerLobbyView } from '@openquiz/shared'
+import type { HostView, PlayerView, QuestionView } from '@openquiz/shared'
 import { MAX_PLAYERS_PER_ROOM } from '@openquiz/shared'
 import type { PlayerRecord, RoomSnapshot } from './types'
+import { questionAt } from './types'
 
-/**
- * Lobby views for both roles. Worker C adds the question/reveal/leaderboard/
- * final builders next to these; keep view construction pure and shared by the
- * broadcast path so every client sees the same state.
- */
+type Views = { host: HostView; player: (player: PlayerRecord) => PlayerView }
 
-function roster(players: ReadonlyArray<PlayerRecord>) {
-  return players.map((player) => ({ playerId: player.id, nickname: player.nickname }))
-}
-
-export function hostLobbyView(
-  room: RoomSnapshot,
-  players: ReadonlyArray<PlayerRecord>,
-  serverTime: number,
-): HostLobbyView {
+function identity(player: PlayerRecord) {
   return {
-    role: 'host',
-    phase: 'lobby',
-    joinCode: room.joinCode,
-    serverTime,
-    quizTitle: room.quiz.title,
-    questionCount: room.quiz.questions.length,
-    players: roster(players),
-    maxPlayers: MAX_PLAYERS_PER_ROOM,
+    role: 'player' as const,
+    playerId: player.id,
+    playerToken: player.token,
+    nickname: player.nickname,
+    score: player.score,
   }
 }
 
-export function playerLobbyView(
+/** Build all public projections once per broadcast; only the private fields vary per seat. */
+export function buildViews(
   room: RoomSnapshot,
-  player: PlayerRecord,
   players: ReadonlyArray<PlayerRecord>,
   serverTime: number,
-): PlayerLobbyView {
-  return {
-    role: 'player',
-    phase: 'lobby',
+): Views {
+  const base = {
     joinCode: room.joinCode,
-    serverTime,
     quizTitle: room.quiz.title,
     questionCount: room.quiz.questions.length,
-    playerId: player.id,
-    nickname: player.nickname,
-    playerToken: player.token,
-    score: player.score,
-    players: roster(players),
-    maxPlayers: MAX_PLAYERS_PER_ROOM,
+    serverTime,
+  }
+  const phase = room.phase
+  if (phase === 'lobby') {
+    const lobby = {
+      ...base,
+      phase,
+      players: players.map((p) => ({ playerId: p.id, nickname: p.nickname })),
+      maxPlayers: MAX_PLAYERS_PER_ROOM,
+    }
+    return { host: { ...lobby, role: 'host' }, player: (p) => ({ ...lobby, ...identity(p) }) }
+  }
+  const stored = questionAt(room)
+  // Whitelist the wire fields. Never spread a quiz question (it contains the key).
+  const question: QuestionView = {
+    index: room.questionIndex,
+    number: room.questionIndex + 1,
+    text: stored.text,
+    choices: stored.choices,
+    timeLimitSeconds: stored.timeLimitSeconds,
+  }
+  const answeredCount = players.filter((p) => p.chosenChoiceIndex !== null).length
+  const playerCount = players.length
+  if (phase === 'question') {
+    const active = { ...base, phase, question, endsAt: room.deadline }
+    return {
+      host: { ...active, role: 'host', answeredCount, playerCount },
+      player: (p) => ({
+        ...active,
+        ...identity(p),
+        answered: p.chosenChoiceIndex !== null,
+        chosenChoiceIndex: p.chosenChoiceIndex,
+      }),
+    }
+  }
+  const leaderboard = players.map((p) => ({
+    playerId: p.id,
+    nickname: p.nickname,
+    score: p.score,
+    rank: p.rank,
+  }))
+  if (phase === 'reveal') {
+    const correctChoiceIndex = stored.correctChoiceIndex
+    const choiceCounts = stored.choices.map(
+      (choice) => players.filter((p) => p.chosenChoiceIndex === choice.index).length,
+    )
+    const reveal = { ...base, phase, question, correctChoiceIndex, choiceCounts, leaderboard }
+    return {
+      host: { ...reveal, role: 'host', answeredCount, playerCount },
+      player: (p) => ({
+        ...reveal,
+        ...identity(p),
+        chosenChoiceIndex: p.chosenChoiceIndex,
+        wasCorrect: p.chosenChoiceIndex === correctChoiceIndex,
+        pointsAwarded: p.pointsAwarded,
+        rank: p.rank,
+      }),
+    }
+  }
+  if (phase === 'leaderboard') {
+    const board = {
+      ...base,
+      phase,
+      leaderboard,
+      questionNumber: question.number,
+      isLastQuestion: question.number === base.questionCount,
+    }
+    return {
+      host: { ...board, role: 'host' },
+      player: (p) => ({ ...board, ...identity(p), rank: p.rank }),
+    }
+  }
+  const final = { ...base, phase, leaderboard, playerCount }
+  return {
+    host: { ...final, role: 'host' },
+    player: (p) => ({ ...final, ...identity(p), rank: p.rank }),
   }
 }
