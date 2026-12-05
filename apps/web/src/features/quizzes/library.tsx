@@ -2,7 +2,7 @@ import { MAX_QUESTIONS_PER_QUIZ, MIN_QUESTIONS_PER_QUIZ } from '@openquiz/shared
 import type { QuizSummary } from '@openquiz/shared'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Button, EmptyState, Panel, ScreenHeader, StatusMessage } from '../../components/ui'
+import { Button, EmptyState, ScreenHeader, StatusMessage } from '../../components/ui'
 import { createGame, createQuiz, deleteQuiz } from '../../server/openquiz'
 import { starterQuiz } from './draft'
 import { Confirm, QuizScreen } from './screens'
@@ -54,6 +54,10 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
             break
           }
           await router.invalidate()
+          const nextQuiz = quizzes.find((quiz) => quiz.id !== action.id)
+          requestAnimationFrame(() =>
+            document.getElementById(nextQuiz ? `edit-${nextQuiz.id}` : 'new-quiz')?.focus(),
+          )
           break
         }
       }
@@ -65,7 +69,12 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
   }
 
   const createButton = (
-    <Button disabled={pending !== null} onClick={() => void run({ type: 'create' })}>
+    <Button
+      id="new-quiz"
+      size="lg"
+      disabled={pending !== null}
+      onClick={() => void run({ type: 'create' })}
+    >
       {pending?.type === 'create' ? 'Creating…' : 'New quiz'}
     </Button>
   )
@@ -79,60 +88,57 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
       {quizzes.length === 0 ? (
         <EmptyState label="No quizzes yet" action={createButton} />
       ) : (
-        <ul className="grid gap-4" aria-label="Quizzes">
+        <ul role="list" className="divide-y divide-ink/15" aria-label="Quizzes">
           {quizzes.map((quiz) => (
             <li key={quiz.id}>
-              <Panel>
-                <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-                  <div className="min-w-0">
-                    <h2 className="text-heading font-bold wrap-anywhere">
-                      <Link
-                        className="inline-flex min-h-11 items-center hover:underline"
-                        to="/quizzes/$quizId"
-                        params={{ quizId: quiz.id }}
-                      >
-                        {quiz.title}
-                      </Link>
-                    </h2>
-                    <p className="flex flex-wrap gap-x-2 text-small text-ink-muted">
-                      <span>
-                        {quiz.questionCount} {quiz.questionCount === 1 ? 'question' : 'questions'}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        Updated{' '}
-                        <time dateTime={new Date(quiz.updatedAt).toISOString()}>
-                          {dateFormat.format(quiz.updatedAt)} UTC
-                        </time>
-                      </span>
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    <Button
-                      variant="secondary"
-                      disabled={
-                        pending !== null ||
-                        quiz.questionCount < MIN_QUESTIONS_PER_QUIZ ||
-                        quiz.questionCount > MAX_QUESTIONS_PER_QUIZ
-                      }
-                      onClick={() => void run({ type: 'start', id: quiz.id })}
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4 sm:py-3">
+                <div className="min-w-0">
+                  <h2 className="max-w-[56ch] text-heading font-semibold text-balance wrap-anywhere">
+                    <Link
+                      className="inline-flex min-h-12 items-center underline decoration-ink/40 underline-offset-4 hover:decoration-ink sm:min-h-9"
+                      to="/quizzes/$quizId"
+                      id={`edit-${quiz.id}`}
+                      params={{ quizId: quiz.id }}
                     >
-                      {pending?.type === 'start' && pending.id === quiz.id
-                        ? 'Starting…'
-                        : 'Start game'}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      disabled={pending !== null}
-                      onClick={() => setDeleting(quiz)}
-                    >
-                      {pending?.type === 'delete' && pending.id === quiz.id
-                        ? 'Deleting…'
-                        : 'Delete'}
-                    </Button>
-                  </div>
+                      {quiz.title}
+                    </Link>
+                  </h2>
+                  <p className="flex max-w-[56ch] flex-wrap gap-x-2 text-body text-pretty text-ink-muted tabular-nums sm:text-small">
+                    <span>
+                      {quiz.questionCount} {quiz.questionCount === 1 ? 'question' : 'questions'}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      Updated{' '}
+                      <time dateTime={new Date(quiz.updatedAt).toISOString()}>
+                        {dateFormat.format(quiz.updatedAt)} UTC
+                      </time>
+                    </span>
+                  </p>
                 </div>
-              </Panel>
+                <div className="flex flex-wrap gap-1">
+                  <Button
+                    variant="secondary"
+                    disabled={
+                      pending !== null ||
+                      quiz.questionCount < MIN_QUESTIONS_PER_QUIZ ||
+                      quiz.questionCount > MAX_QUESTIONS_PER_QUIZ
+                    }
+                    onClick={() => void run({ type: 'start', id: quiz.id })}
+                  >
+                    {pending?.type === 'start' && pending.id === quiz.id
+                      ? 'Starting…'
+                      : 'Start game'}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={pending !== null}
+                    onClick={() => setDeleting(quiz)}
+                  >
+                    {pending?.type === 'delete' && pending.id === quiz.id ? 'Deleting…' : 'Delete'}
+                  </Button>
+                </div>
+              </div>
             </li>
           ))}
         </ul>

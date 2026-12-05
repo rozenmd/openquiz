@@ -6,12 +6,12 @@ import {
 import type { Quiz } from '@openquiz/shared'
 import { useBlocker } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Button, Panel, ScreenHeader, StatusMessage, TextField } from '../../components/ui'
-import { blankQuestion, fromQuiz, moveQuestion, validateDraft } from './draft'
+import { Button, ScreenHeader, TextField } from '../../components/ui'
+import { blankQuestion, fromQuiz, moveQuestion, starterQuiz, validateDraft } from './draft'
 import type { FieldErrors } from './draft'
 import { saveDraft } from './actions'
 import { QuestionFields, focusField } from './question-fields'
-import { Confirm, LibraryLink, QuizScreen } from './screens'
+import { Confirm, LibraryLink, QuizScreen, RemoveField } from './screens'
 
 const noErrors: FieldErrors = new Map()
 
@@ -75,17 +75,21 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
       <ScreenHeader
         title="Edit quiz"
         actions={
-          <div className="flex items-center gap-3">
-            <span role="status" className="text-small font-semibold text-ink-muted">
+          <div className="flex flex-wrap items-center gap-3">
+            <p role="status" className="text-body font-medium text-ink-muted sm:text-small">
               {status}
-            </span>
-            <Button type="submit" form="quiz-editor" disabled={saving || !dirty}>
+            </p>
+            <Button size="lg" type="submit" form="quiz-editor" disabled={saving || !dirty}>
               Save changes
             </Button>
           </div>
         }
       />
-      {failure ? <StatusMessage tone="error">{failure}</StatusMessage> : null}
+      {failure && dirty ? (
+        <p role="status" className="max-w-[56ch] text-pretty text-danger-ink">
+          {failure}
+        </p>
+      ) : null}
       <form
         id="quiz-editor"
         noValidate
@@ -97,6 +101,14 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
         <fieldset disabled={saving} className="grid min-w-0 gap-6">
           <TextField
             id="title"
+            name="title"
+            type="text"
+            autoComplete="off"
+            onFocus={(event) => {
+              if (draft.title === starterQuiz.title) {
+                event.target.select()
+              }
+            }}
             label="Quiz title"
             value={draft.title}
             maxLength={QUIZ_TITLE_MAX_LENGTH}
@@ -105,9 +117,9 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
             onChange={(event) => setDraft({ ...draft, title: event.target.value })}
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-heading font-bold">
+            <h2 className="text-heading font-semibold">
               Questions{' '}
-              <span className="text-small font-semibold tabular-nums text-ink-muted">
+              <span className="font-medium tabular-nums text-ink-muted">
                 ({draft.questions.length})
               </span>
             </h2>
@@ -124,7 +136,7 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
               Add question
             </Button>
           </div>
-          <ol className="grid gap-3">
+          <ol role="list" className="divide-y divide-ink/15">
             {draft.questions.map((q, index) => {
               const open = expanded === q.key
               const headingId = `question-${q.key}`
@@ -133,94 +145,92 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
                 field.startsWith(`questions.${index}.`),
               )
               return (
-                <li key={q.key}>
-                  <Panel>
-                    <h3>
-                      <button
-                        type="button"
-                        id={headingId}
-                        aria-expanded={open}
-                        aria-controls={fieldsId}
-                        onClick={() => setExpanded(open ? undefined : q.key)}
-                        className="flex min-h-11 w-full items-center justify-between gap-4 text-left"
-                      >
-                        <span className="grid min-w-0 gap-1">
-                          <span className="text-heading font-bold">Question {index + 1}</span>
-                          {open || !q.text ? null : (
-                            <span className="line-clamp-2 text-small wrap-anywhere text-ink-muted">
-                              {q.text}
-                            </span>
-                          )}
-                          {!open && needsAttention ? (
-                            <span className="text-small font-semibold text-danger-ink">
-                              Needs attention
-                            </span>
-                          ) : null}
-                        </span>
-                        <span aria-hidden="true" className="text-heading font-bold">
-                          {open ? '−' : '+'}
-                        </span>
-                      </button>
-                    </h3>
-                    <div id={fieldsId} hidden={!open}>
-                      {open ? (
-                        <div className="mt-4 grid gap-5">
-                          <QuestionFields
-                            question={q}
-                            index={index}
-                            errors={errors}
-                            onChange={(question) =>
-                              setDraft({
-                                ...draft,
-                                questions: draft.questions.map((old) =>
-                                  old.key === question.key ? question : old,
-                                ),
-                              })
+                <li key={q.key} className="py-2">
+                  <h3>
+                    <button
+                      type="button"
+                      id={headingId}
+                      aria-expanded={open}
+                      aria-controls={fieldsId}
+                      onClick={() => setExpanded(open ? undefined : q.key)}
+                      className="flex min-h-12 w-full sm:min-h-9 items-center justify-between gap-4 text-left"
+                    >
+                      <span className="grid min-w-0 gap-1">
+                        <span className="text-heading font-semibold">Question {index + 1}</span>
+                        {open || !q.text ? null : (
+                          <span className="max-w-[56ch] text-pretty wrap-anywhere text-ink-muted">
+                            {q.text}
+                          </span>
+                        )}
+                        {!open && needsAttention ? (
+                          <span className="font-medium text-danger-ink">Needs attention</span>
+                        ) : null}
+                      </span>
+                      <span aria-hidden="true" className="text-heading font-semibold">
+                        {open ? '−' : '+'}
+                      </span>
+                    </button>
+                  </h3>
+                  <div id={fieldsId} hidden={!open}>
+                    {open ? (
+                      <div className="mt-4 grid gap-5">
+                        <QuestionFields
+                          question={q}
+                          index={index}
+                          errors={errors}
+                          onChange={(question) =>
+                            setDraft({
+                              ...draft,
+                              questions: draft.questions.map((old) =>
+                                old.key === question.key ? question : old,
+                              ),
+                            })
+                          }
+                        />
+                        <div className="flex flex-wrap items-center gap-1 pt-1">
+                          <Button
+                            variant="ghost"
+                            disabled={index === 0}
+                            onClick={() => {
+                              setDraft(moveQuestion(draft, index, -1))
+                              focusField(headingId)
+                            }}
+                          >
+                            Move up
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            disabled={index === draft.questions.length - 1}
+                            onClick={() => {
+                              setDraft(moveQuestion(draft, index, 1))
+                              focusField(headingId)
+                            }}
+                          >
+                            Move down
+                          </Button>
+                          <RemoveField
+                            label="Remove question"
+                            confirmLabel="Remove question"
+                            title={
+                              q.text
+                                ? `Remove question ${index + 1}, “${q.text}”?`
+                                : `Remove question ${index + 1}?`
                             }
+                            disabled={draft.questions.length <= MIN_QUESTIONS_PER_QUIZ}
+                            onRemove={() => {
+                              const questions = draft.questions.filter((item) => item.key !== q.key)
+                              const next = questions[Math.min(index, questions.length - 1)]
+                              setDraft({ ...draft, questions })
+                              setExpanded(next?.key)
+                              if (next !== undefined) {
+                                focusField(`question-${next.key}`)
+                              }
+                            }}
                           />
-                          <div className="flex flex-wrap items-center gap-1 border-t border-line pt-3">
-                            <Button
-                              variant="ghost"
-                              disabled={index === 0}
-                              onClick={() => {
-                                setDraft(moveQuestion(draft, index, -1))
-                                focusField(headingId)
-                              }}
-                            >
-                              Move up
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              disabled={index === draft.questions.length - 1}
-                              onClick={() => {
-                                setDraft(moveQuestion(draft, index, 1))
-                                focusField(headingId)
-                              }}
-                            >
-                              Move down
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              disabled={draft.questions.length <= MIN_QUESTIONS_PER_QUIZ}
-                              onClick={() => {
-                                const questions = draft.questions.filter(
-                                  (item) => item.key !== q.key,
-                                )
-                                const next = questions[Math.min(index, questions.length - 1)]
-                                setDraft({ ...draft, questions })
-                                setExpanded(next?.key)
-                                if (next !== undefined) {
-                                  focusField(`question-${next.key}`)
-                                }
-                              }}
-                            >
-                              Remove question
-                            </Button>
-                          </div>
                         </div>
-                      ) : null}
-                    </div>
-                  </Panel>
+                      </div>
+                    ) : null}
+                  </div>
                 </li>
               )
             })}

@@ -1,12 +1,12 @@
 import { Link, useRouter } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button, HostScreen, ScreenHeader, StatusMessage } from '../../components/ui'
 
 export function QuizScreen({ children }: { children: ReactNode }) {
   return (
     <HostScreen>
-      <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-6">{children}</div>
+      <div className="mx-auto flex w-full max-w-2xl min-w-0 flex-col gap-6">{children}</div>
     </HostScreen>
   )
 }
@@ -15,9 +15,9 @@ export function LibraryLink() {
   return (
     <Link
       to="/quizzes"
-      className="inline-flex min-h-11 items-center gap-2 self-start text-small font-semibold underline underline-offset-4"
+      className="inline-flex min-h-12 items-center self-start text-body sm:min-h-9 sm:text-small font-semibold underline underline-offset-4"
     >
-      <span aria-hidden="true">←</span>Your quizzes
+      Your quizzes
     </Link>
   )
 }
@@ -73,8 +73,14 @@ export function Confirm({
   const titleId = useId()
   useEffect(() => {
     const element = dialog.current
+    const trigger = document.querySelector<HTMLElement>(':focus')
     element?.showModal()
-    return () => element?.close()
+    return () => {
+      element?.close()
+      if (trigger?.isConnected) {
+        trigger.focus({ preventScroll: true })
+      }
+    }
   }, [])
   return (
     <dialog
@@ -84,9 +90,9 @@ export function Confirm({
         event.preventDefault()
         onCancel()
       }}
-      className="fixed inset-0 m-auto w-[min(25rem,calc(100%-2rem))] rounded-card border border-line bg-surface p-6 text-ink shadow-lift backdrop:bg-ink/40"
+      className="fixed inset-0 m-auto max-h-[90dvh] w-[min(25rem,calc(100%-2rem))] rounded-card border border-ink/15 bg-surface p-6 text-ink backdrop:bg-ink/40"
     >
-      <h2 id={titleId} className="text-heading font-bold wrap-anywhere">
+      <h2 id={titleId} className="text-heading font-semibold text-balance wrap-anywhere">
         {title}
       </h2>
       <div className="mt-6 flex flex-wrap justify-end gap-2">
@@ -98,5 +104,40 @@ export function Confirm({
         </Button>
       </div>
     </dialog>
+  )
+}
+
+export function RemoveField({
+  label,
+  title,
+  confirmLabel,
+  disabled,
+  onRemove,
+}: {
+  label: string
+  title: string
+  confirmLabel: string
+  disabled?: boolean
+  onRemove: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button variant="ghost" aria-label={label} disabled={disabled} onClick={() => setOpen(true)}>
+        {confirmLabel}
+      </Button>
+      {open ? (
+        <Confirm
+          title={title}
+          cancelLabel="Cancel"
+          confirmLabel={confirmLabel}
+          onCancel={() => setOpen(false)}
+          onConfirm={() => {
+            setOpen(false)
+            onRemove()
+          }}
+        />
+      ) : null}
+    </>
   )
 }

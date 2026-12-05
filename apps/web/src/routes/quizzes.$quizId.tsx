@@ -11,7 +11,7 @@ export const Route = createFileRoute('/quizzes/$quizId')({
   pendingComponent: () => <QuizLoading title="Edit quiz" />,
   notFoundComponent: () => (
     <QuizScreen>
-      <h1 className="text-title font-bold">Quiz not found</h1>
+      <h1 className="text-title font-semibold">Quiz not found</h1>
       <LibraryLink />
     </QuizScreen>
   ),

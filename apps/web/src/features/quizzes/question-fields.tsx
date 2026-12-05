@@ -7,6 +7,7 @@ import {
   QUESTION_TEXT_MAX_LENGTH,
 } from '@openquiz/shared'
 import { Button, TextField, cn } from '../../components/ui'
+import { RemoveField } from './screens'
 import { removeChoice } from './draft'
 import type { DraftQuestion, FieldErrors } from './draft'
 
@@ -34,11 +35,13 @@ export function QuestionFields({
   return (
     <div className="grid gap-5">
       <div className="grid gap-1.5">
-        <label className="text-label font-semibold uppercase text-ink-muted" htmlFor={textId}>
+        <label className="text-body font-medium text-ink sm:text-small" htmlFor={textId}>
           Question text
         </label>
         <textarea
           id={textId}
+          name={textId}
+          autoComplete="off"
           rows={2}
           maxLength={QUESTION_TEXT_MAX_LENGTH}
           value={q.text}
@@ -46,15 +49,15 @@ export function QuestionFields({
           aria-invalid={textError === undefined ? undefined : true}
           aria-describedby={textError === undefined ? undefined : `${textId}-error`}
           className={cn(
-            'min-h-12 w-full resize-y scroll-my-6 rounded-tile border-2 bg-surface px-4 py-3 text-body text-ink',
-            textError === undefined ? 'border-line' : 'border-danger',
+            'min-h-12 w-full resize-y scroll-my-6 rounded-tile border bg-surface px-3 py-2 text-body text-ink focus-visible:-outline-offset-2',
+            textError === undefined ? 'border-ink-muted' : 'border-danger',
           )}
         />
         {textError === undefined ? null : (
           <p
             id={`${textId}-error`}
-            role="alert"
-            className="text-small font-semibold text-danger-ink"
+            aria-live="polite"
+            className="max-w-[56ch] text-pretty text-danger-ink sm:text-small"
           >
             {textError}
           </p>
@@ -68,6 +71,9 @@ export function QuestionFields({
             <div key={choice.key} className="flex items-end gap-2">
               <TextField
                 id={id}
+                name={id}
+                type="text"
+                autoComplete="off"
                 label={`Choice ${letter}`}
                 value={choice.text}
                 maxLength={CHOICE_TEXT_MAX_LENGTH}
@@ -84,16 +90,19 @@ export function QuestionFields({
                 }
               />
               {q.choices.length === MIN_CHOICES_PER_QUESTION ? null : (
-                <Button
-                  variant="ghost"
-                  aria-label={`Remove choice ${letter}`}
-                  onClick={() => {
+                <RemoveField
+                  label={`Remove choice ${letter}`}
+                  confirmLabel="Remove"
+                  title={
+                    choice.text
+                      ? `Remove choice ${letter}, “${choice.text}”?`
+                      : `Remove choice ${letter}?`
+                  }
+                  onRemove={() => {
                     onChange(removeChoice(q, i))
                     focusField(`${base}.choices.${Math.min(i, q.choices.length - 2)}`)
                   }}
-                >
-                  <span aria-hidden="true">×</span>
-                </Button>
+                />
               )}
             </div>
           )
@@ -117,7 +126,7 @@ export function QuestionFields({
           aria-describedby={answerError === undefined ? undefined : `${answerId}-error`}
           aria-invalid={answerError === undefined ? undefined : true}
         >
-          <legend className="mb-1.5 text-label font-semibold uppercase text-ink-muted">
+          <legend className="mb-1.5 text-body font-medium text-ink sm:text-small">
             Correct answer
           </legend>
           <div className="flex flex-wrap gap-2">
@@ -127,17 +136,20 @@ export function QuestionFields({
                 <label
                   key={c.key}
                   className={cn(
-                    'flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-tile border px-3 font-semibold',
+                    'flex min-h-12 min-w-12 cursor-pointer sm:min-h-9 items-center justify-center gap-2 rounded-tile border px-3 font-semibold',
                     i === q.correctChoiceIndex
                       ? 'border-success bg-success-soft text-success-ink'
-                      : 'border-line',
+                      : 'border-ink-muted',
                   )}
                 >
                   <input
                     type="radio"
                     id={i === 0 ? answerId : undefined}
                     name={answerId}
-                    className="accent-success"
+                    value={i}
+                    aria-invalid={answerError === undefined ? undefined : true}
+                    aria-describedby={answerError === undefined ? undefined : `${answerId}-error`}
+                    className="size-5 accent-success sm:size-4"
                     aria-label={`Choice ${letter} is correct`}
                     checked={i === q.correctChoiceIndex}
                     onChange={() => onChange({ ...q, correctChoiceIndex: i })}
@@ -150,8 +162,8 @@ export function QuestionFields({
           {answerError === undefined ? null : (
             <p
               id={`${answerId}-error`}
-              role="alert"
-              className="mt-1.5 text-small font-semibold text-danger-ink"
+              aria-live="polite"
+              className="mt-1.5 max-w-[56ch] text-pretty text-danger-ink sm:text-small"
             >
               {answerError}
             </p>
@@ -159,6 +171,8 @@ export function QuestionFields({
         </fieldset>
         <TextField
           id={`${base}.timeLimitSeconds`}
+          name={`${base}.timeLimitSeconds`}
+          autoComplete="off"
           label="Time limit (seconds)"
           type="number"
           inputMode="numeric"
