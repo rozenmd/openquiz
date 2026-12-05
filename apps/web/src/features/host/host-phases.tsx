@@ -76,9 +76,16 @@ export function PhaseHeader({ view, controls }: { view: HostView; controls: Host
   return (
     <header className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line pb-3">
-        <p className="min-w-0 max-w-[65ch] font-medium break-words text-ink-muted tabular-nums">
-          {eyebrow}
-        </p>
+        <div className="grid min-w-0 gap-1">
+          <p className="min-w-0 max-w-[65ch] font-medium break-words text-ink-muted tabular-nums">
+            {eyebrow}
+          </p>
+          {view.phase !== 'lobby' && view.phase !== 'final' ? (
+            <p className="font-mono text-body tabular-nums">
+              Join code {view.joinCode.slice(0, 3)} {view.joinCode.slice(3)}
+            </p>
+          ) : null}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           {action === null ? (
             <QuizzesLink />
@@ -119,7 +126,8 @@ export function Lobby({
   origin: string
   ready: boolean
 }) {
-  const joinLink = new URL(`/play/${view.joinCode}`, origin)
+  const joinLink = new URL('/', origin)
+  joinLink.searchParams.set('code', view.joinCode)
   return (
     <>
       <div className="flex flex-col items-center justify-center gap-6 border-y border-line py-6 text-center sm:flex-row sm:gap-16 md:py-12">

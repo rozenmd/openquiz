@@ -16,7 +16,7 @@ test('host follows authoritative views from an empty lobby to final scores', asy
   const { origin } = new URL(page.url())
   await expect(page.getByRole('link', { name: 'Scan or open the join link' })).toHaveAttribute(
     'href',
-    `${origin}/play/046821`,
+    `${origin}/?code=046821`,
   )
   await page.evaluate(() => window.hostFixture.show('lobby'))
   await expect(start).toBeEnabled()

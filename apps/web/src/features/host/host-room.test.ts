@@ -27,7 +27,7 @@ describe('host room', () => {
     const html = render(view)
     expect(html).toContain('046 821')
     expect(html).toContain('0 4 6 8 2 1')
-    expect(html).toContain(`${origin}/play/046821`)
+    expect(html).toContain(`${origin}/?code=046821`)
     expect(html).toContain('quiz.example:8443')
     for (const player of view.players) {
       expect(html).toContain(player.nickname)
