@@ -8,6 +8,7 @@ import { getGame } from '../server/openquiz'
 import type { GameResult } from '../server/openquiz'
 
 export const Route = createFileRoute('/play/$code')({
+  head: () => ({ meta: [{ title: 'Play · openquiz' }] }),
   loader: ({ params }): Promise<GameResult> =>
     JOIN_CODE_REGEX.test(params.code)
       ? getGame({ data: params.code })

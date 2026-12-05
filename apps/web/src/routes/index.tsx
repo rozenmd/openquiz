@@ -8,6 +8,7 @@ interface JoinSearch {
 }
 
 export const Route = createFileRoute('/')({
+  head: () => ({ meta: [{ title: 'Join a game · openquiz' }] }),
   validateSearch: ({ code }): JoinSearch =>
     (typeof code === 'number' || typeof code === 'string') && codeFromSearch(code) !== undefined
       ? { code }

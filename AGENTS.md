@@ -32,9 +32,9 @@ Run from the repository root:
 - `pnpm --filter @openquiz/web cf-typegen` — regenerate the web Worker `Env` types after
   changing `apps/web/wrangler.jsonc`
 
-CI runs install, lint, typecheck, test and build on pull requests and pushes to `main`.
-Keep Playwright in a separate job: install Chromium, then run `pnpm test:e2e`. The regular
-`pnpm test` job does not install or run a browser.
+CI runs install, lint, typecheck, test and build in the `checks` job, and the browser suite in a
+separate `e2e` job that installs Chromium and runs `pnpm test:e2e`. The regular `pnpm test` job
+does not install or run a browser.
 
 There is intentionally no `preview` script in `apps/web`: the built Worker reaches the API
 through the `API` service binding, and the Vite preview server and `wrangler dev` use different
@@ -109,8 +109,7 @@ Durable Object RPC turns thrown errors into opaque messages, so every DO method 
 `{ ok: false, code, message }` with a shared `ErrorCode`. `callRpc`/`callPromise` wrap the call
 and unwrap the result into the Effect error channel.
 
-Follow `apps/api/src/quizzes/quiz-service.ts` when adding a service (worker C copies it for the
-room engine):
+Follow `apps/api/src/quizzes/quiz-service.ts` when adding a service:
 
 1. Declare a `Context.Service` whose methods return `Effect<A, ApiServiceError, EnvService>`.
 2. Build one singleton `Layer.succeed` layer and merge it into `AppLayer` in `runtime.ts`.
@@ -122,8 +121,7 @@ room engine):
 
 Routes are mounted from `app.ts`: `/quizzes` (`src/quizzes/router.ts`), `/games` and `/rooms`
 (`src/rooms/router.ts`). Host-only routes read `Authorization: Bearer <hostKey>` with
-`readHostKey`; routes that belong to workers C and D currently return a typed
-`not_implemented` (501) through that same error path.
+`readHostKey` and return a typed `unauthorized` error when it is missing or malformed.
 
 ### Realtime
 
@@ -234,14 +232,14 @@ Single quotes, no semicolons, 100-column lines, Oxfmt through `vp fmt`. Tests im
 
 ## Directory ownership
 
-Five areas are being built in parallel; keep edits inside your area:
+Keep a change inside the area it belongs to:
 
 | Area                          | Paths                                                                                        |
 | ----------------------------- | -------------------------------------------------------------------------------------------- |
 | Shared contracts              | `packages/shared/src`                                                                        |
 | Game room engine              | `apps/api/src/rooms`                                                                         |
 | Quiz storage + API            | `apps/api/src/quizzes`                                                                       |
-| Shared UI components, web e2e | `apps/web/src/components/ui`, `apps/web/src/styles`, `apps/web/e2e` (worker B)               |
+| Shared UI components, web e2e | `apps/web/src/components/ui`, `apps/web/src/styles`, `apps/web/e2e`                          |
 | Quiz editor screens           | `apps/web/src/routes/quizzes.*`, plus your own modules under `apps/web/src/features/quizzes` |
 | Host game screens             | `apps/web/src/routes/host.$code.tsx`, plus `apps/web/src/features/host`                      |
 | Player phone screens          | `apps/web/src/routes/play.$code.tsx`, plus `apps/web/src/features/play`                      |

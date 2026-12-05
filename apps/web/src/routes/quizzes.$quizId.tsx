@@ -4,7 +4,7 @@ import { QuizEditor } from '../features/quizzes/editor'
 import { LibraryLink, QuizLoadError, QuizLoading, QuizScreen } from '../features/quizzes/screens'
 
 export const Route = createFileRoute('/quizzes/$quizId')({
-  head: () => ({ meta: [{ title: 'Edit quiz · OpenQuiz' }] }),
+  head: () => ({ meta: [{ title: 'Edit quiz · openquiz' }] }),
   loader: { handler: ({ params }) => loadEditor(params.quizId), staleReloadMode: 'blocking' },
   preloadStaleTime: 0,
   pendingMs: 200,
