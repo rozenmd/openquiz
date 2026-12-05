@@ -24,19 +24,19 @@ export type ButtonProps = ComponentPropsWithoutRef<'button'> & {
 
 /**
  * Tap target is at least 44px tall in every variant. `type` defaults to
- * `button` so buttons inside forms never submit by accident.
+ * `button` so buttons inside forms never submit by accident; pass
+ * `type="submit"` through the normal button props when you need it.
  */
 export function Button({
   variant = 'primary',
   size = 'md',
   fullWidth = false,
   className,
-  type = 'button',
   ...props
 }: ButtonProps) {
   return (
     <button
-      type={type}
+      type="button"
       className={cn(
         'inline-flex items-center justify-center gap-2 rounded-pill border-2 text-center font-semibold',
         'transition-[background-color,color,filter,transform] duration-150 ease-snap',

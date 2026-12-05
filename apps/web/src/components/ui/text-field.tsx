@@ -87,7 +87,7 @@ export function JoinCodeInput({
     <TextField
       label={label}
       value={value}
-      onChange={(event) => onChange(event.target.value.replace(DIGITS_ONLY, '').slice(0, 6))}
+      onChange={(event) => onChange(event.target.value.replaceAll(DIGITS_ONLY, '').slice(0, 6))}
       inputMode="numeric"
       autoComplete="one-time-code"
       pattern="[0-9]*"
