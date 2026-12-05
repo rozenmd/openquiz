@@ -7,24 +7,16 @@ export type PlayerChipProps = {
   className?: string
 }
 
-/** One lobby player: initial badge plus nickname. */
+/** One lobby nickname. */
 export function PlayerChip({ name, className }: PlayerChipProps) {
-  const initial = name.trim().charAt(0).toUpperCase() || '?'
-
   return (
     <li
       className={cn(
-        'inline-flex min-h-11 max-w-full items-center gap-2 rounded-pill border border-line bg-surface px-3 py-1.5',
+        'max-w-full rounded-pill bg-surface-2 px-3 py-1.5 text-small wrap-anywhere',
         className,
       )}
     >
-      <span
-        aria-hidden="true"
-        className="grid size-7 shrink-0 place-items-center rounded-full bg-surface-2 font-mono text-[0.7rem] font-bold uppercase text-ink"
-      >
-        {initial}
-      </span>
-      <span className="min-w-0 truncate text-small font-semibold">{name}</span>
+      {name}
     </li>
   )
 }
@@ -46,17 +38,20 @@ export function PlayerList({
   const headingId = useId()
 
   return (
-    <section aria-labelledby={headingId} className={cn('flex flex-col gap-3', className)}>
+    <section aria-labelledby={headingId} className={cn('flex min-w-0 flex-col gap-3', className)}>
       <div className="flex items-baseline justify-between gap-3">
-        <h2 id={headingId} className="text-label font-semibold uppercase text-ink-muted">
+        <h2 id={headingId} className="max-w-[40ch] text-heading font-semibold wrap-anywhere">
           {label}
         </h2>
-        <span className="font-mono text-small tabular-nums text-ink-muted">{players.length}</span>
+        <p role="status" className="text-small tabular-nums">
+          {players.length}
+          <span className="sr-only"> players</span>
+        </p>
       </div>
       {players.length === 0 ? (
         <EmptyState label={emptyLabel} />
       ) : (
-        <ul className="flex flex-wrap gap-2">
+        <ul role="list" className="flex flex-wrap gap-2">
           {players.map((name, index) => (
             <PlayerChip key={`${name}-${index}`} name={name} />
           ))}

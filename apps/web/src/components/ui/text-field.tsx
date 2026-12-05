@@ -7,6 +7,7 @@ export type TextFieldProps = Omit<ComponentPropsWithoutRef<'input'>, 'id'> & {
   error?: string
   hint?: string
   id?: string
+  compact?: boolean
   inputClassName?: string
 }
 
@@ -18,6 +19,10 @@ export function TextField({
   id,
   className,
   inputClassName,
+  compact = false,
+  name,
+  'aria-describedby': externalDescription,
+  'aria-invalid': invalid,
   ...props
 }: TextFieldProps) {
   const generatedId = useId()
@@ -25,78 +30,74 @@ export function TextField({
   const errorId = `${inputId}-error`
   const hintId = `${inputId}-hint`
   const describedBy =
-    [hint === undefined ? null : hintId, error === undefined ? null : errorId]
+    [externalDescription, hint === undefined ? null : hintId, error === undefined ? null : errorId]
       .filter(Boolean)
       .join(' ') || undefined
 
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <label
-        htmlFor={inputId}
-        className="text-label font-semibold uppercase tracking-[0.09em] text-ink-muted"
-      >
+      <label htmlFor={inputId} className="text-label font-semibold text-ink">
         {label}
       </label>
       <input
+        {...props}
         id={inputId}
-        aria-invalid={error === undefined ? undefined : true}
+        name={name ?? inputId}
+        aria-invalid={error === undefined ? invalid : true}
         aria-describedby={describedBy}
         className={cn(
-          'min-h-12 w-full rounded-tile border-2 bg-surface px-4 py-3 text-body text-ink',
-          'placeholder:text-ink-muted/70',
-          error === undefined
-            ? 'border-line focus:border-ink'
-            : 'border-danger focus:border-danger',
+          'min-h-12 w-full rounded-tile border bg-surface px-4 py-3 text-body text-ink',
+          'placeholder:text-ink-muted disabled:bg-surface-2 disabled:text-ink-muted',
+          error === undefined ? 'border-control' : 'border-danger focus:border-danger',
+          compact &&
+            'md:pointer-fine:not-any-pointer-coarse:min-h-9 md:pointer-fine:not-any-pointer-coarse:py-1 md:pointer-fine:not-any-pointer-coarse:text-small',
           inputClassName,
         )}
-        {...props}
       />
       {hint === undefined ? null : (
         <p id={hintId} className="text-small text-ink-muted">
           {hint}
         </p>
       )}
-      {error === undefined ? null : (
-        <p id={errorId} role="alert" className="text-small font-semibold text-danger-ink">
-          {error}
-        </p>
-      )}
+      <p
+        id={errorId}
+        aria-live="polite"
+        className={cn('text-small font-semibold text-danger-ink', error === undefined && 'sr-only')}
+      >
+        {error}
+      </p>
     </div>
   )
 }
 
-export type JoinCodeInputProps = {
+export type JoinCodeInputProps = Omit<TextFieldProps, 'value' | 'onChange' | 'label'> & {
   value: string
   onChange: (value: string) => void
   label?: string
-  error?: string
-  hint?: string
-  disabled?: boolean
 }
 
 const DIGITS_ONLY = /\D/g
 
-/** Large six-digit join-code field with a numeric phone keypad. */
+/** Filter before limiting length, so pasting a grouped code keeps all six digits. */
 export function JoinCodeInput({
   value,
   onChange,
   label = 'Join code',
-  error,
-  hint,
-  disabled = false,
+  name = 'code',
+  inputClassName,
+  ...props
 }: JoinCodeInputProps) {
   return (
     <TextField
+      inputMode="numeric"
+      autoComplete="one-time-code"
+      pattern="[0-9]{6}"
+      {...props}
+      name={name}
       label={label}
       value={value}
       onChange={(event) => onChange(event.target.value.replaceAll(DIGITS_ONLY, '').slice(0, 6))}
-      inputMode="numeric"
-      autoComplete="one-time-code"
-      pattern="[0-9]*"
-      disabled={disabled}
-      error={error}
-      hint={hint}
-      inputClassName="text-center font-mono text-code font-bold tabular-nums"
+      inputClassName={cn('text-center font-mono text-code font-bold tabular-nums', inputClassName)}
     />
   )
 }
