@@ -55,12 +55,10 @@ it('GET /games/:code matches seat admission in a running, full and finished game
   expect(
     await request(refused, { ...join, nickname: 'Bob', playerToken: 'b'.repeat(64) }),
   ).toMatchObject({ code: 'room_full' })
-  const rejoined = nextMessage(host)
   const retry = await connect(code)
   expect(
     await request(retry, { type: 'player.rejoin', playerToken: join.playerToken }),
   ).toMatchObject({ view: { nickname: 'Ada' } })
-  expect(await rejoined).toMatchObject({ view: { phase: 'question' } })
   expect(await request(host, { type: 'host.end' })).toMatchObject({ view: { phase: 'final' } })
   expect(await lookup(code)).toMatchObject({
     phase: 'final',

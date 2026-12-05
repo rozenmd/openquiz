@@ -19,6 +19,7 @@ const clientMessages = [
   { type: 'host.join' },
   { type: 'host.start' },
   { type: 'host.advance' },
+  { type: 'host.advance', expected: { phase: 'reveal', questionIndex: 2 } },
   { type: 'host.end' },
 ]
 

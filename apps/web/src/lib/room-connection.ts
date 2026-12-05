@@ -127,6 +127,21 @@ export function defaultSocketUrl(joinCode: string, role: RoomRole): string {
   return url.toString()
 }
 
+/** Capture the phase from the rendered view. Never replace an existing guard with a newer view. */
+export function guardAdvance(message: ClientMessage, view: RoomView | null): ClientMessage {
+  if (
+    message.type !== 'host.advance' ||
+    message.expected !== undefined ||
+    view?.role !== 'host' ||
+    view.phase === 'lobby' ||
+    view.phase === 'final'
+  ) {
+    return message
+  }
+  const questionIndex = view.phase === 'leaderboard' ? view.questionNumber - 1 : view.question.index
+  return { ...message, expected: { phase: view.phase, questionIndex } }
+}
+
 export function createRoomConnection(options: RoomConnectionOptions): RoomConnection {
   const { joinCode, role } = options
   const createSocket = options.createSocket ?? createBrowserSocket
@@ -264,7 +279,7 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
     if (socket === null || status !== 'open') {
       return false
     }
-    socket.send(encodeClientMessage(message))
+    socket.send(encodeClientMessage(guardAdvance(message, view)))
     return true
   }
 

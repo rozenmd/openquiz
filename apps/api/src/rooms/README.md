@@ -9,12 +9,15 @@ Disconnecting never frees a seat.
 
 `host.start` opens question 1. `host.advance` closes an open question, moves a reveal to its
 leaderboard, or moves that leaderboard to the next question (or final on the last one).
-`host.end` jumps directly to final, including any answers accepted in the interrupted round.
+The host sends the phase and question index it rendered in `host.advance.expected`, so a stale
+click cannot skip a phase after an alarm or a faster host tab. Older bare advances are still
+accepted. `host.end` jumps directly to final, including any answers accepted in the interrupted round.
 
 - Each seat gets one answer per question. The server accepts an answer **before** the stored
   absolute deadline, using its receipt time for `scoreAnswer`. A durable alarm closes the
   window, and a message arriving before a delayed alarm also enforces the deadline. Submitting
-  a choice is visible immediately; points are not published until the question has closed.
+  a choice immediately updates the host and that player’s tabs, not every other phone. Phase
+  changes reach everyone. Points are not published until the question has closed.
 - The room also reveals when every **currently connected seat** has answered. Multiple tabs for
   one token count once. Offline players and anonymous sockets don't hold up this check; if no
   seats are online the timer still runs so someone can reconnect. Host counts include all seats

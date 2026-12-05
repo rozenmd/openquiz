@@ -66,6 +66,13 @@ export type HostStartMessage = typeof HostStartMessageSchema.Type
 /** Moves question -> reveal -> leaderboard -> next question (or final). */
 export const HostAdvanceMessageSchema = Schema.Struct({
   type: Schema.Literal('host.advance'),
+  /** Advance the round the host actually saw, not a newer phase opened while the frame was in flight. */
+  expected: Schema.optionalKey(
+    Schema.Struct({
+      phase: Schema.Literals(['question', 'reveal', 'leaderboard']),
+      questionIndex: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
+    }),
+  ),
 })
 export type HostAdvanceMessage = typeof HostAdvanceMessageSchema.Type
 

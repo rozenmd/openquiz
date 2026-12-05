@@ -1,4 +1,5 @@
 import type { ClientMessage, ErrorCode, RoomView, ServerMessage } from '@openquiz/shared'
+import { guardAdvance } from './room-connection'
 import type {
   RoomConnection,
   RoomConnectionError,
@@ -101,7 +102,7 @@ export function createFakeRoomConnection(
       if (status !== 'open') {
         return false
       }
-      sent.push(message)
+      sent.push(guardAdvance(message, view))
       return true
     },
     subscribe(listener) {

@@ -36,12 +36,12 @@ async function game(joinCode: string, quiz = makeQuiz()) {
   const host = await connect(joinCode, hostOptions)
   expect(await command(host, { type: 'host.join' })).toMatchObject({ view: { phase: 'lobby' } })
   const sockets = new Set([host])
-  const broadcast = <T>(action: () => T) => {
-    const frames = Promise.all([...sockets].map(async (ws) => [ws, await read(ws)] as const))
+  const broadcast = <T>(action: () => T, recipients: Iterable<WebSocket> = sockets) => {
+    const frames = Promise.all([...recipients].map(async (ws) => [ws, await read(ws)] as const))
     return Promise.all([frames, action()]).then(([entries]) => new Map(entries))
   }
-  const send = (from: WebSocket, message: ClientMessage) =>
-    broadcast(() => from.send(encodeClientMessage(message)))
+  const send = (from: WebSocket, message: ClientMessage, recipients?: Iterable<WebSocket>) =>
+    broadcast(() => from.send(encodeClientMessage(message)), recipients)
   return {
     host,
     sockets,
@@ -97,15 +97,16 @@ it('plays a full game, hides the answer key and pending scores, and ranks ties d
   })
 
   time.elapsed(4000)
-  const pending = await g.send(ada, answer(0, 0))
+  // WebSocket frames are ordered: Bob's next frame must acknowledge his own
+  // answer, not deliver a redundant snapshot for Ada's earlier submission.
+  const nextForBob = read(bob)
+  const pending = await g.send(ada, answer(0, 0), [g.host, ada])
   expect(pending.get(g.host)).toMatchObject({ view: { phase: 'question', answeredCount: 1 } })
   expect(pending.get(ada)).toMatchObject({
     view: { phase: 'question', score: 0, answered: true, chosenChoiceIndex: 0 },
   })
-  expect(pending.get(bob)).toMatchObject({
-    view: { score: 0, answered: false, chosenChoiceIndex: null },
-  })
-  await g.send(bob, answer(0, 0))
+  await g.send(bob, answer(0, 0), [g.host, bob])
+  expect(await nextForBob).toMatchObject({ view: { answered: true, chosenChoiceIndex: 0 } })
   const reveal = await g.send(cleo, answer(0, 2))
   const tied = [
     { nickname: 'Ada', score: 900, rank: 1 },
@@ -141,8 +142,8 @@ it('plays a full game, hides the answer key and pending scores, and ranks ties d
     },
   })
   time.elapsed(5000)
-  await g.send(cleo, answer(1, 1))
-  await g.send(ada, answer(1, 0))
+  await g.send(cleo, answer(1, 1), [g.host, cleo])
+  await g.send(ada, answer(1, 0), [g.host, ada])
   time.elapsed(6000)
   const finalBoard = [
     { nickname: 'Bob', score: 1800, rank: 1 },
@@ -178,7 +179,7 @@ it('restores sockets, a pending answer and the absolute deadline across eviction
   const cleo = await g.join('Cleo')
   await g.send(g.host, { type: 'host.start' })
   time.elapsed(6000)
-  const answered = (await g.send(ada, answer(0, 0))).get(ada)
+  const answered = (await g.send(ada, answer(0, 0), [g.host, ada])).get(ada)
   if (answered?.type !== 'view' || answered.view.role !== 'player') {
     throw new Error('expected a player view')
   }
@@ -210,7 +211,7 @@ it('restores sockets, a pending answer and the absolute deadline across eviction
   const adaAgain = await connect(code)
   g.sockets.add(adaAgain)
   expect(
-    (await g.send(adaAgain, { type: 'player.rejoin', playerToken: token('Ada') })).get(adaAgain),
+    await command(adaAgain, { type: 'player.rejoin', playerToken: token('Ada') }),
   ).toMatchObject({
     view: {
       playerId: answered.view.playerId,
@@ -223,9 +224,9 @@ it('restores sockets, a pending answer and the absolute deadline across eviction
   const bobAgain = await connect(code)
   g.sockets.add(bobAgain)
   expect(
-    (await g.send(bobAgain, { type: 'player.rejoin', playerToken: token('Bob') })).get(bobAgain),
+    await command(bobAgain, { type: 'player.rejoin', playerToken: token('Bob') }),
   ).toMatchObject({ view: { answered: false, chosenChoiceIndex: null, endsAt: deadline } })
-  await g.send(bobAgain, answer(0, 0))
+  await g.send(bobAgain, answer(0, 0), [host, bobAgain])
   // Even if an old alarm is delivered early, it rearms the persisted deadline.
   expect(await runDurableObjectAlarm(g.stub)).toBe(true)
   expect(await runInDurableObject(g.stub, (_r, ctx) => ctx.storage.getAlarm())).toBe(deadline)
@@ -265,7 +266,7 @@ it('enforces the phase, question, choice, unique answer, host role and half-open
     expect(await error).toMatchObject({ code: 'invalid_message' })
   }
   time.elapsed(19_999)
-  await g.send(ada, answer(0, 0))
+  await g.send(ada, answer(0, 0), [g.host, ada])
   expect(await command(ada, answer(0, 1))).toMatchObject({ code: 'answer_already_submitted' })
   time.elapsed(20_000)
   // Late before the runtime has invoked alarm(): reject the frame, then reveal.
@@ -290,7 +291,7 @@ it('retains disconnected seats, but reveals as soon as all remaining connected p
   const ada = await g.join('Ada')
   const bob = await g.join('Bob')
   await g.send(g.host, { type: 'host.start' })
-  await g.send(ada, answer(0, 1))
+  await g.send(ada, answer(0, 1), [g.host, ada])
   g.sockets.delete(bob)
   const reveal = await g.broadcast(() => bob.close())
   expect(reveal.get(g.host)).toMatchObject({
@@ -315,7 +316,7 @@ it('ends early, retains a read-only final across reconnects, then releases the c
   await g.join('Bob')
   await g.send(g.host, { type: 'host.start' })
   time.elapsed(2000)
-  await g.send(ada, answer(0, 0))
+  await g.send(ada, answer(0, 0), [g.host, ada])
   const final = await g.send(g.host, { type: 'host.end' })
   expect(final.get(ada)).toMatchObject({ view: { phase: 'final', rank: 1, score: 950 } })
   expect(await command(ada, answer(0, 0))).toMatchObject({ code: 'game_finished' })
@@ -328,9 +329,7 @@ it('ends early, retains a read-only final across reconnects, then releases the c
   const known = await connect(code)
   g.sockets.add(known)
   expect(
-    (await g.send(known, { type: 'player.join', nickname: 'Ada', playerToken: token('Ada') })).get(
-      known,
-    ),
+    await command(known, { type: 'player.join', nickname: 'Ada', playerToken: token('Ada') }),
   ).toMatchObject({ view: { phase: 'final', score: 950 } })
   await evictDurableObject(g.stub)
   const retention = 24 * 60 * 60 * 1000
@@ -369,20 +368,24 @@ it('admits new seats in question, reveal and leaderboard without a fresh clock o
   const g = await game(code, twoQuestions())
   const ada = await g.join('Ada')
   const bob = await g.join('Bob')
-  const lateJoin = async (name: string) => {
+  const lateJoin = async (name: string, inQuestion = false) => {
     const ws = await connect(code)
     g.sockets.add(ws)
-    const views = await g.send(ws, {
-      type: 'player.join',
-      nickname: name,
-      playerToken: token(name),
-    })
+    const views = await g.send(
+      ws,
+      {
+        type: 'player.join',
+        nickname: name,
+        playerToken: token(name),
+      },
+      inQuestion ? [g.host, ws] : g.sockets,
+    )
     return { ws, host: views.get(g.host), player: views.get(ws) }
   }
   await g.send(g.host, { type: 'host.start' })
-  await g.send(ada, answer(0, 0))
+  await g.send(ada, answer(0, 0), [g.host, ada])
   time.elapsed(5000)
-  const mid = await lateJoin('Mid')
+  const mid = await lateJoin('Mid', true)
   expect(mid.host).toMatchObject({ view: { phase: 'question', playerCount: 3, answeredCount: 1 } })
   expect(mid.player).toMatchObject({
     view: { answered: false, score: 0, endsAt: time.start + 20_000, serverTime: time.start + 5000 },
@@ -395,12 +398,12 @@ it('admits new seats in question, reveal and leaderboard without a fresh clock o
   mid.ws.close()
   const midAgain = await connect(code)
   g.sockets.add(midAgain)
-  const restored = await g.send(midAgain, { type: 'player.rejoin', playerToken: token('Mid') })
-  expect(restored.get(midAgain)).toMatchObject({
+  const restored = await command(midAgain, { type: 'player.rejoin', playerToken: token('Mid') })
+  expect(restored).toMatchObject({
     view: { playerId: midId, endsAt: time.start + 20_000 },
   })
   // Both original players have answered; the connected latecomer holds the round open.
-  expect((await g.send(bob, answer(0, 1))).get(g.host)).toMatchObject({
+  expect((await g.send(bob, answer(0, 1), [g.host, bob])).get(g.host)).toMatchObject({
     view: { phase: 'question', playerCount: 3, answeredCount: 2 },
   })
   time.elapsed(10_000)
@@ -437,8 +440,8 @@ it('admits new seats in question, reveal and leaderboard without a fresh clock o
     view: { phase: 'leaderboard', rank: 3, score: 0, leaderboard },
   })
   await g.send(g.host, advance)
-  await g.send(after.ws, answer(1, 1))
-  await g.send(last.ws, answer(1, 1))
+  await g.send(after.ws, answer(1, 1), [g.host, after.ws])
+  await g.send(last.ws, answer(1, 1), [g.host, last.ws])
   const final = await g.send(g.host, { type: 'host.end' })
   expect(final.get(last.ws)).toMatchObject({
     view: { phase: 'final', playerCount: 5, score: 1000, rank: 1 },
@@ -446,4 +449,65 @@ it('admits new seats in question, reveal and leaderboard without a fresh clock o
   expect(final.get(after.ws)).toMatchObject({
     view: { phase: 'final', playerCount: 5, score: 1000, rank: 1 },
   })
+})
+
+it('ignores a host advance from before the alarm, and a stale advance from another question', async () => {
+  const time = clock()
+  const g = await game('302008', twoQuestions())
+  const ada = await g.join('Ada')
+  await g.send(g.host, { type: 'host.start' })
+  const click = { type: 'host.advance', expected: { phase: 'question', questionIndex: 0 } } as const
+  time.elapsed(20_000)
+  const expired = await g.broadcast(() => runDurableObjectAlarm(g.stub))
+  expect(expired.get(ada)).toMatchObject({ view: { phase: 'reveal' } })
+  expect(await command(g.host, click)).toMatchObject({
+    view: { phase: 'reveal', question: { index: 0 } },
+  })
+  await g.send(g.host, { type: 'host.advance', expected: { phase: 'reveal', questionIndex: 0 } })
+  await g.send(g.host, {
+    type: 'host.advance',
+    expected: { phase: 'leaderboard', questionIndex: 0 },
+  })
+  expect(await command(g.host, click)).toMatchObject({
+    view: { phase: 'question', question: { index: 1 } },
+  })
+  expect(
+    (
+      await g.send(g.host, {
+        type: 'host.advance',
+        expected: { phase: 'question', questionIndex: 1 },
+      })
+    ).get(ada),
+  ).toMatchObject({ view: { phase: 'reveal', question: { index: 1 } } })
+})
+
+it('updates every host and answering tab but not other phones until the phase changes', async () => {
+  const code = '302009'
+  const g = await game(code)
+  const ada = await g.join('Ada')
+  const bob = await g.join('Bob')
+  const tab = await connect(code)
+  const screen = await connect(code, hostOptions)
+  await command(tab, { type: 'player.rejoin', playerToken: token('Ada') })
+  await command(screen, { type: 'host.join' })
+  g.sockets.add(tab)
+  g.sockets.add(screen)
+  const everyoneSaw = (frames: Map<WebSocket, ServerMessage>, phase: string) => {
+    for (const ws of g.sockets) {
+      expect(frames.get(ws)).toMatchObject({ view: { phase } })
+    }
+  }
+  everyoneSaw(await g.send(g.host, { type: 'host.start' }), 'question')
+  const bobsNext = read(bob)
+  const update = await g.send(ada, answer(0, 0), [ada, tab, screen, g.host])
+  for (const ws of [ada, tab]) {
+    expect(update.get(ws)).toMatchObject({ view: { phase: 'question', answered: true } })
+  }
+  for (const ws of [g.host, screen]) {
+    expect(update.get(ws)).toMatchObject({ view: { phase: 'question', answeredCount: 1 } })
+  }
+  everyoneSaw(await g.send(bob, answer(0, 0)), 'reveal')
+  expect(await bobsNext).toMatchObject({ view: { phase: 'reveal' } })
+  everyoneSaw(await g.send(g.host, advance), 'leaderboard')
+  everyoneSaw(await g.send(g.host, advance), 'final')
 })

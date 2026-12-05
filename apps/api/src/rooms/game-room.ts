@@ -31,6 +31,8 @@ const FINAL_RETENTION_MS = 24 * 60 * 60 * 1000
 const MAX_FRAME_BYTES = 4096
 const encoder = new TextEncoder()
 
+type Audience = 'room' | { only: WebSocket } | { hostsAndSeat: string }
+
 /** One authoritative SQLite-backed game, named by join code. Attachments, answers
  * and the question/retention alarm all survive hibernation and eviction. */
 export class GameRoom extends DurableObject<ApiEnv> {
@@ -169,10 +171,10 @@ export class GameRoom extends DurableObject<ApiEnv> {
           return
         }
         if (message.type === 'host.join') {
-          this.publish(room, now, [ws])
+          this.publish(room, now, { only: ws })
           return
         }
-        await this.hostCommand(ws, room, message.type, now)
+        await this.hostCommand(ws, room, message, now)
     }
   }
 
@@ -185,6 +187,7 @@ export class GameRoom extends DurableObject<ApiEnv> {
   ): Promise<void> {
     // Idempotent join survives a lost first view even after the game starts.
     let id = this.store.playerByToken(message.playerToken)
+    let audience: Audience = { only: ws }
     if (seat.role === 'host' || (seat.role === 'player' && seat.playerId !== id)) {
       sendError(ws, 'forbidden', 'this socket already has a different identity')
       return
@@ -214,30 +217,43 @@ export class GameRoom extends DurableObject<ApiEnv> {
         return
       }
       id = reserved
+      // Only hosts have a roster count during a question. Other phases show the
+      // roster or standings to everyone. A rejoin alone changes neither.
+      audience = room.phase === 'question' ? { hostsAndSeat: id } : 'room'
     }
     attach(ws, { role: 'player', playerId: id })
-    await this.updateSeats(room, now)
+    await this.updateSeats(room, now, audience)
   }
 
   private async hostCommand(
     ws: WebSocket,
     room: RoomSnapshot,
-    command: 'host.start' | 'host.advance' | 'host.end',
+    command: Extract<ClientMessage, { type: 'host.start' | 'host.advance' | 'host.end' }>,
     now: number,
   ): Promise<void> {
+    if (
+      command.type === 'host.advance' &&
+      command.expected !== undefined &&
+      (command.expected.phase !== room.phase ||
+        command.expected.questionIndex !== room.questionIndex)
+    ) {
+      // A stale click or duplicate does not advance another phase. Resync this host only.
+      this.publish(room, now, { only: ws })
+      return
+    }
     if (room.phase === 'final') {
       sendError(ws, 'game_finished', 'the game has finished')
       return
     }
-    if (command === 'host.end') {
+    if (command.type === 'host.end') {
       await this.enter(room, 'final', now)
       return
     }
-    if (command === 'host.start' && room.phase === 'lobby') {
+    if (command.type === 'host.start' && room.phase === 'lobby') {
       await this.enter(room, 'question', now, 0)
       return
     }
-    if (command === 'host.advance') {
+    if (command.type === 'host.advance') {
       switch (room.phase) {
         case 'question':
           await this.enter(room, 'reveal', now)
@@ -258,7 +274,7 @@ export class GameRoom extends DurableObject<ApiEnv> {
           break
       }
     }
-    sendError(ws, 'wrong_phase', `${command} is not available in ${room.phase}`)
+    sendError(ws, 'wrong_phase', `${command.type} is not available in ${room.phase}`)
   }
 
   private async answer(
@@ -300,15 +316,15 @@ export class GameRoom extends DurableObject<ApiEnv> {
       sendError(ws, 'answer_already_submitted', 'this player already answered')
       return
     }
-    await this.updateSeats(room, now)
+    await this.updateSeats(room, now, { hostsAndSeat: id })
   }
 
-  private async updateSeats(room: RoomSnapshot, now: number): Promise<void> {
+  private async updateSeats(room: RoomSnapshot, now: number, audience: Audience): Promise<void> {
     const players = this.store.players(room.questionIndex)
     if (room.phase === 'question' && this.everyoneAnswered(players)) {
       await this.enter(room, 'reveal', now)
     } else {
-      this.publish(room, now, this.ctx.getWebSockets(), players)
+      this.publish(room, now, audience, players)
     }
   }
 
@@ -402,16 +418,26 @@ export class GameRoom extends DurableObject<ApiEnv> {
   private publish(
     room: RoomSnapshot,
     now: number,
-    sockets = this.ctx.getWebSockets(),
+    audience: Audience = 'room',
     players = this.store.players(room.questionIndex),
   ): void {
     const views = buildViews(room, players, now)
     const seats = new Map(players.map((p) => [p.id, p]))
+    const sockets =
+      audience !== 'room' && 'only' in audience ? [audience.only] : this.ctx.getWebSockets()
     for (const ws of sockets) {
       if (ws.readyState !== WebSocket.OPEN) {
         continue
       }
       const seat = attachment(ws)
+      if (
+        audience !== 'room' &&
+        'hostsAndSeat' in audience &&
+        seat.role === 'player' &&
+        seat.playerId !== audience.hostsAndSeat
+      ) {
+        continue
+      }
       const player = seat.role === 'player' ? seats.get(seat.playerId) : undefined
       const view =
         seat.role === 'host' ? views.host : player === undefined ? null : views.player(player)

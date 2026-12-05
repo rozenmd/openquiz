@@ -1,7 +1,7 @@
 import type { ClientMessage, ErrorCode, RoomView } from '@openquiz/shared'
 import { useEffect, useMemo, useState } from 'react'
 import type { RoomConnection, RoomConnectionStatus, RoomRole } from './room-connection'
-import { createRoomConnection } from './room-connection'
+import { createRoomConnection, guardAdvance } from './room-connection'
 
 /**
  * React overlay over `RoomConnection`. Pass `connection` to drive a
@@ -92,6 +92,6 @@ export function useRoomConnection(options: UseRoomConnectionOptions): RoomConnec
     join: (nickname) => {
       connection.join(nickname)
     },
-    send: (message) => connection.send(message),
+    send: (message) => connection.send(guardAdvance(message, snapshot.view)),
   }
 }
