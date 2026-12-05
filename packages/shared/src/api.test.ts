@@ -45,7 +45,7 @@ describe('UpdateQuizRequestSchema', () => {
   })
 
   it('rejects a malformed precondition', () => {
-    for (const expectedUpdatedAt of [-1, 1.5, 'yesterday', null, true]) {
+    for (const expectedUpdatedAt of [-1, 1.5, 2 ** 53, 'yesterday', null, true]) {
       expectFailure({ ...validInput, expectedUpdatedAt })
     }
   })

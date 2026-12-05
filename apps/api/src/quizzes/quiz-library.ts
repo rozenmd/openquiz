@@ -1,5 +1,10 @@
 import type { Quiz, QuizInput, QuizQuestion, QuizSummary } from '@openquiz/shared'
-import { MAX_QUIZZES_PER_HOST, QuizInputSchema, toQuizQuestions } from '@openquiz/shared'
+import {
+  MAX_QUIZZES_PER_HOST,
+  QuizInputSchema,
+  TimestampSchema,
+  toQuizQuestions,
+} from '@openquiz/shared'
 import { DurableObject } from 'cloudflare:workers'
 import { Result, Schema } from 'effect'
 import type { ApiEnv } from '../env'
@@ -90,11 +95,11 @@ export class QuizLibrary extends DurableObject<ApiEnv> {
     if (!decoded.ok) {
       return decoded
     }
-    if (
-      expectedUpdatedAt !== undefined &&
-      (!Number.isInteger(expectedUpdatedAt) || expectedUpdatedAt < 0)
-    ) {
-      return rpcError('invalid_request', 'expectedUpdatedAt must be a non-negative integer')
+    if (expectedUpdatedAt !== undefined && !Schema.is(TimestampSchema)(expectedUpdatedAt)) {
+      return rpcError(
+        'invalid_request',
+        'expectedUpdatedAt must be a non-negative safe integer timestamp',
+      )
     }
 
     // The precondition check and the write share one transaction, so a save

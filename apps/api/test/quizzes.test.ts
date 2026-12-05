@@ -551,7 +551,7 @@ describe('quiz save preconditions', () => {
     const key = hostKey(0x34)
     const created = await createQuiz(key)
 
-    for (const expectedUpdatedAt of [-1, 1.5, 'yesterday', null]) {
+    for (const expectedUpdatedAt of [-1, 1.5, 2 ** 53, 'yesterday', null]) {
       const response = await putQuiz(key, created.id, {
         ...quizPayload(),
         expectedUpdatedAt,
@@ -579,5 +579,10 @@ describe('quiz save preconditions', () => {
 
     const result = await stub.updateQuiz('missing-quiz', input, -1)
     expect(result).toMatchObject({ ok: false, code: 'invalid_request' })
+
+    // `Number.isInteger(2 ** 53)` is true, but the shared TimestampSchema only
+    // accepts safe integers; the object must agree with the HTTP boundary.
+    const unsafe = await stub.updateQuiz('missing-quiz', input, 2 ** 53)
+    expect(unsafe).toMatchObject({ ok: false, code: 'invalid_request' })
   })
 })
