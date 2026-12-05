@@ -1,10 +1,13 @@
 import type { ClientMessage, ErrorCode, RoomView, ServerMessage } from '@openquiz/shared'
 import {
+  ROOM_TERMINAL_CLOSE_CODE,
+  ErrorCodeSchema,
   apiPaths,
   encodeClientMessage,
   generatePlayerToken,
   parseServerMessage,
 } from '@openquiz/shared'
+import { Schema } from 'effect'
 
 /**
  * Typed browser client for a room's WebSocket.
@@ -23,7 +26,18 @@ import {
 
 export type RoomRole = 'host' | 'player'
 
-export type RoomConnectionStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed'
+export type RoomConnectionStatus =
+  | 'idle'
+  | 'connecting'
+  | 'open'
+  | 'reconnecting'
+  | 'closed'
+  | 'terminal'
+
+export interface RoomConnectionError {
+  readonly code: ErrorCode
+  readonly message: string
+}
 
 export type RoomConnectionEvent =
   | { readonly type: 'status'; readonly status: RoomConnectionStatus }
@@ -36,7 +50,7 @@ export interface RoomSocket {
   close(): void
   onOpen(listener: () => void): void
   onMessage(listener: (data: string) => void): void
-  onClose(listener: () => void): void
+  onClose(listener: (code?: number, reason?: string) => void): void
   onError(listener: () => void): void
 }
 
@@ -45,6 +59,7 @@ export interface RoomConnection {
   readonly role: RoomRole
   readonly status: RoomConnectionStatus
   readonly view: RoomView | null
+  readonly error: RoomConnectionError | null
   connect(): void
   disconnect(): void
   /** Sends `player.join`; the room keeps the seat under this connection's token. */
@@ -91,8 +106,8 @@ function createBrowserSocket(url: string): RoomSocket {
       })
     },
     onClose: (listener) => {
-      socket.addEventListener('close', () => {
-        listener()
+      socket.addEventListener('close', (event) => {
+        listener(event.code, event.reason)
       })
     },
     onError: (listener) => {
@@ -112,6 +127,21 @@ export function defaultSocketUrl(joinCode: string, role: RoomRole): string {
   return url.toString()
 }
 
+/** Capture the phase from the rendered view. Never replace an existing guard with a newer view. */
+export function guardAdvance(message: ClientMessage, view: RoomView | null): ClientMessage {
+  if (
+    message.type !== 'host.advance' ||
+    message.expected !== undefined ||
+    view?.role !== 'host' ||
+    view.phase === 'lobby' ||
+    view.phase === 'final'
+  ) {
+    return message
+  }
+  const questionIndex = view.phase === 'leaderboard' ? view.questionNumber - 1 : view.question.index
+  return { ...message, expected: { phase: view.phase, questionIndex } }
+}
+
 export function createRoomConnection(options: RoomConnectionOptions): RoomConnection {
   const { joinCode, role } = options
   const createSocket = options.createSocket ?? createBrowserSocket
@@ -125,6 +155,7 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
   let socket: RoomSocket | null = null
   let status: RoomConnectionStatus = 'idle'
   let view: RoomView | null = null
+  let error: RoomConnectionError | null = null
   let requestedNickname: string | undefined
   let seatToken: string | undefined
   let reconnectAttempt = 0
@@ -144,9 +175,11 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
 
   function handleServerMessage(message: ServerMessage): void {
     if (message.type === 'error') {
-      emit({ type: 'error', code: message.code, message: message.message })
+      error = { code: message.code, message: message.message }
+      emit({ type: 'error', ...error })
       return
     }
+    error = null
     view = message.view
     // The room's view carries the token bound to the seat. Adopt it so a
     // caller that rejoined through `send()` with a saved token keeps working
@@ -207,17 +240,30 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
       }
       const parsed = parseServerMessage(data)
       if (!parsed.ok) {
-        emit({ type: 'error', code: 'invalid_message', message: parsed.message })
+        handleServerMessage({ type: 'error', code: 'invalid_message', message: parsed.message })
         return
       }
       handleServerMessage(parsed.value)
     })
 
-    nextSocket.onClose(() => {
+    nextSocket.onClose((code, reason) => {
       if (!isCurrent()) {
         return
       }
       socket = null
+      if (code === ROOM_TERMINAL_CLOSE_CODE) {
+        // Normally the preceding error frame supplies the human-readable message.
+        const cause = Schema.is(ErrorCodeSchema)(reason) ? reason : (error?.code ?? 'internal')
+        if (error?.code !== cause) {
+          handleServerMessage({
+            type: 'error',
+            code: cause,
+            message: 'The room closed this connection.',
+          })
+        }
+        setStatus('terminal')
+        return
+      }
       if (closedByUser) {
         setStatus('closed')
         return
@@ -233,7 +279,7 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
     if (socket === null || status !== 'open') {
       return false
     }
-    socket.send(encodeClientMessage(message))
+    socket.send(encodeClientMessage(guardAdvance(message, view)))
     return true
   }
 
@@ -242,6 +288,9 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
     role,
     get status() {
       return status
+    },
+    get error() {
+      return error
     },
     get view() {
       return view
