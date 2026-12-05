@@ -138,6 +138,28 @@ it('adopts a room stored before expiry existed instead of crashing', async () =>
   expect(await stubFor(code).getStatus()).toBeNull()
 })
 
+it('starts the clock for a legacy room when a join-code collision wakes it', async () => {
+  const time = clock()
+  const code = '303007'
+  await initRoom(code)
+  // A room written by an older build: no expiry row and no alarm, and its host
+  // never opened the lobby, so only the allocator can ever touch it again.
+  await runInDurableObject(stubFor(code), async (_room, ctx) => {
+    ctx.storage.sql.exec('DELETE FROM expiry')
+    await ctx.storage.deleteAlarm()
+  })
+  await evictDurableObject(stubFor(code))
+
+  // `POST /games` picked this code by chance, was turned away and moved on.
+  expect(await initRoom(code)).toEqual({ ok: false, code: 'game_already_live' })
+  expect(await alarmFor(code)).toBe(time.start + ROOM_RETENTION_MS)
+
+  time.elapsed(ROOM_RETENTION_MS)
+  expect(await runDurableObjectAlarm(stubFor(code))).toBe(true)
+  expect(await stubFor(code).getStatus()).toBeNull()
+  expect(await initRoom(code)).toEqual({ ok: true })
+})
+
 it('keeps the finished-game window when the room reaches final', async () => {
   const time = clock()
   const code = '303006'

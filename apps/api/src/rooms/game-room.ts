@@ -49,6 +49,12 @@ export class GameRoom extends DurableObject<ApiEnv> {
       return { ok: false, code: 'invalid_request' }
     }
     if (!this.store.init(decoded.success)) {
+      // A collision can be the first wake of a room stored before expiry
+      // existed: give it a window and an alarm, then let the allocator move on.
+      const existing = this.store.read()
+      if (existing !== null && existing.expiresAt === null) {
+        await this.adopt(existing, Date.now())
+      }
       return { ok: false, code: 'game_already_live' }
     }
     // A room that is never opened must still release its join code.
