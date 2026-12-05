@@ -29,5 +29,16 @@ export default defineConfig({
     extends: [cloudflare],
     env: cloudflare.env,
     ignorePatterns: [...cloudflare.ignorePatterns, ...ignorePatterns],
+    overrides: [
+      {
+        files: ['apps/web/src/routes/__root.tsx'],
+        rules: {
+          // HTML requires the `meta charset` value to be an ASCII
+          // case-insensitive match for `utf-8`; this rule prefers `utf8`,
+          // which browsers accept but the spec does not.
+          'unicorn/text-encoding-identifier-case': 'off',
+        },
+      },
+    ],
   },
 })
