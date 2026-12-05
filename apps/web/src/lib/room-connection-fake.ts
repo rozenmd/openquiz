@@ -1,6 +1,7 @@
 import type { ClientMessage, ErrorCode, RoomView, ServerMessage } from '@openquiz/shared'
 import type {
   RoomConnection,
+  RoomConnectionError,
   RoomConnectionEvent,
   RoomConnectionStatus,
   RoomRole,
@@ -21,6 +22,8 @@ export interface FakeRoomConnection extends RoomConnection {
   serverView(view: RoomView): void
   /** Delivers a typed error frame. */
   fail(code: ErrorCode, message: string): void
+  /** Delivers the error frame followed by a terminal close. */
+  terminate(code: ErrorCode, message: string): void
 }
 
 export interface FakeRoomConnectionOptions {
@@ -42,6 +45,7 @@ export function createFakeRoomConnection(
   const listeners = new Set<(event: RoomConnectionEvent) => void>()
   const sent: Array<ClientMessage> = []
   let status: RoomConnectionStatus = 'idle'
+  let error: RoomConnectionError | null = null
   let view: RoomView | null = options.initialView ?? null
 
   function emit(event: RoomConnectionEvent): void {
@@ -57,9 +61,11 @@ export function createFakeRoomConnection(
 
   function handleServerMessage(message: ServerMessage): void {
     if (message.type === 'error') {
-      emit({ type: 'error', code: message.code, message: message.message })
+      error = { code: message.code, message: message.message }
+      emit({ type: 'error', ...error })
       return
     }
+    error = null
     view = message.view
     emit({ type: 'view', view: message.view })
   }
@@ -71,16 +77,24 @@ export function createFakeRoomConnection(
     get status() {
       return status
     },
+    get error() {
+      return error
+    },
     get view() {
       return view
     },
     connect() {
-      setStatus('open')
+      if (status !== 'terminal') {
+        setStatus('open')
+      }
     },
     disconnect() {
       setStatus('closed')
     },
     join(nickname) {
+      if (status !== 'open') {
+        return
+      }
       sent.push({ type: 'player.join', nickname, playerToken })
     },
     send(message) {
@@ -102,6 +116,10 @@ export function createFakeRoomConnection(
     },
     serverView(nextView) {
       handleServerMessage({ type: 'view', joinCode, view: nextView })
+    },
+    terminate(code, message) {
+      handleServerMessage({ type: 'error', code, message })
+      setStatus('terminal')
     },
     fail(code, message) {
       handleServerMessage({ type: 'error', code, message })

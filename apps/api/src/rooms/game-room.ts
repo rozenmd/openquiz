@@ -14,6 +14,7 @@ import {
   GamePhaseSchema,
   MAX_PLAYERS_PER_ROOM,
   QuizSchema,
+  ROOM_TERMINAL_CLOSE_CODE,
   RoomInitRequestSchema,
   encodeServerMessage,
   hashHostKey,
@@ -64,23 +65,22 @@ type PlayerRow = {
  *  - the server pushes a full view per client, never deltas.
  */
 export class GameRoom extends DurableObject<ApiEnv> {
-  constructor(ctx: DurableObjectState, env: ApiEnv) {
-    super(ctx, env)
-    void ctx.blockConcurrencyWhile(() => {
-      ctx.storage.sql
-        .exec(
-          `CREATE TABLE IF NOT EXISTS room (
+  /** Only initRoom creates tables; looking up an unused code must not allocate storage. */
+  private createSchema(): void {
+    this.ctx.storage.sql
+      .exec(
+        `CREATE TABLE IF NOT EXISTS room (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             join_code TEXT NOT NULL,
             host_key_hash TEXT NOT NULL,
             quiz TEXT NOT NULL,
             phase TEXT NOT NULL
           )`,
-        )
-        .toArray()
-      ctx.storage.sql
-        .exec(
-          `CREATE TABLE IF NOT EXISTS players (
+      )
+      .toArray()
+    this.ctx.storage.sql
+      .exec(
+        `CREATE TABLE IF NOT EXISTS players (
             id TEXT PRIMARY KEY,
             token TEXT NOT NULL UNIQUE,
             nickname TEXT NOT NULL,
@@ -88,10 +88,8 @@ export class GameRoom extends DurableObject<ApiEnv> {
             score INTEGER NOT NULL DEFAULT 0,
             joined_at INTEGER NOT NULL
           )`,
-        )
-        .toArray()
-      return Promise.resolve()
-    })
+      )
+      .toArray()
   }
 
   // -------------------------------------------------------------------------
@@ -108,6 +106,7 @@ export class GameRoom extends DurableObject<ApiEnv> {
       return { ok: false, code: 'game_already_live' }
     }
 
+    this.createSchema()
     const request = decoded.success
     this.ctx.storage.sql
       .exec(
@@ -162,14 +161,15 @@ export class GameRoom extends DurableObject<ApiEnv> {
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
       return roomErrorResponse(426, 'invalid_request', 'this route only accepts WebSocket upgrades')
     }
-    const room = this.readRoom()
-    if (room === null) {
-      return roomErrorResponse(404, 'game_not_found', 'no game with that join code')
-    }
-
     const wantsHost = url.searchParams.get('role') === 'host'
-    if (wantsHost && !(await this.isHostRequest(request))) {
-      return roomErrorResponse(403, 'forbidden', 'the host key does not match this game')
+    const key = wantsHost ? readBearerToken(request.headers.get('authorization')) : null
+    const hash = key === null ? null : await hashHostKey(key)
+    const row = this.readRoomRow()
+    if (row === null) {
+      return rejectedUpgrade('game_not_found', 'no game with that join code')
+    }
+    if (wantsHost && hash !== row.host_key_hash) {
+      return rejectedUpgrade('forbidden', 'the host key does not match this game')
     }
 
     const pair = new WebSocketPair()
@@ -256,11 +256,15 @@ export class GameRoom extends DurableObject<ApiEnv> {
     }
 
     if (room.phase !== 'lobby') {
-      this.sendError(ws, 'game_not_joinable', 'this game has already started')
+      terminate(
+        ws,
+        room.phase === 'final' ? 'game_finished' : 'game_not_joinable',
+        'this game is no longer accepting new players',
+      )
       return
     }
     if (this.playerCount() >= MAX_PLAYERS_PER_ROOM) {
-      this.sendError(ws, 'room_full', 'this room is full')
+      terminate(ws, 'room_full', 'this room is full')
       return
     }
 
@@ -297,7 +301,7 @@ export class GameRoom extends DurableObject<ApiEnv> {
   private rejoinPlayer(ws: WebSocket, playerToken: string): void {
     const player = this.findPlayerByToken(playerToken)
     if (player === null) {
-      this.sendError(ws, 'player_unknown', 'this join token is not valid for this game')
+      terminate(ws, 'player_unknown', 'this join token is not valid for this game')
       return
     }
 
@@ -353,6 +357,12 @@ export class GameRoom extends DurableObject<ApiEnv> {
   // -------------------------------------------------------------------------
 
   private readRoomRow(): RoomRow | null {
+    if (
+      this.ctx.storage.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'room'").toArray()
+        .length === 0
+    ) {
+      return null
+    }
     const rows = this.ctx.storage.sql
       .exec<RoomRow>('SELECT join_code, host_key_hash, quiz, phase FROM room WHERE id = 1')
       .toArray()
@@ -420,18 +430,6 @@ export class GameRoom extends DurableObject<ApiEnv> {
   // -------------------------------------------------------------------------
   // Socket helpers
   // -------------------------------------------------------------------------
-
-  private async isHostRequest(request: Request): Promise<boolean> {
-    const hostKey = readBearerToken(request.headers.get('authorization'))
-    if (hostKey === null) {
-      return false
-    }
-    const row = this.readRoomRow()
-    if (row === null) {
-      return false
-    }
-    return (await hashHostKey(hostKey)) === row.host_key_hash
-  }
 
   private setAttachment(ws: WebSocket, attachment: SocketAttachment): void {
     ws.serializeAttachment(attachment)
@@ -504,4 +502,18 @@ function readBearerToken(header: string | null): string | null {
 
 function roomErrorResponse(status: number, code: ErrorCode, message: string): Response {
   return Response.json({ error: code, message }, { status })
+}
+
+/** A browser cannot inspect an HTTP error on upgrade. Upgrade, send a typed
+ * frame, then close with an application code instead of triggering reconnects. */
+function rejectedUpgrade(code: ErrorCode, message: string): Response {
+  const { 0: client, 1: server } = new WebSocketPair()
+  server.accept()
+  terminate(server, code, message)
+  return new Response(null, { status: 101, webSocket: client })
+}
+
+function terminate(ws: WebSocket, code: ErrorCode, message: string): void {
+  ws.send(encodeServerMessage(serverErrorMessage(code, message)))
+  ws.close(ROOM_TERMINAL_CLOSE_CODE, code)
 }

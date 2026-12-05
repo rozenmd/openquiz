@@ -45,7 +45,7 @@ export function useRoomConnection(options: UseRoomConnectionOptions): RoomConnec
     connection,
     status: connection.status,
     view: connection.view,
-    error: null,
+    error: connection.error,
   }))
 
   let snapshot = bound
@@ -57,7 +57,7 @@ export function useRoomConnection(options: UseRoomConnectionOptions): RoomConnec
       connection,
       status: connection.status,
       view: connection.view,
-      error: null,
+      error: connection.error,
     }
     setBound(snapshot)
   }

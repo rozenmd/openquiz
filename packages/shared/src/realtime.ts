@@ -15,6 +15,10 @@ import { RoomViewSchema } from './views'
  * small commands.
  */
 
+/** After a typed error frame, this close code means retrying cannot recover the session.
+ * The close reason repeats the ErrorCode so it is available even without the frame. */
+export const ROOM_TERMINAL_CLOSE_CODE = 4000
+
 // ---------------------------------------------------------------------------
 // Client -> server
 // ---------------------------------------------------------------------------

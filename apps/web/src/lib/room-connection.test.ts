@@ -1,4 +1,5 @@
 import type { PlayerLobbyView, ServerMessage } from '@openquiz/shared'
+import { ROOM_TERMINAL_CLOSE_CODE } from '@openquiz/shared'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { RoomConnectionEvent, RoomSocket } from './room-connection'
 import { createRoomConnection, defaultSocketUrl } from './room-connection'
@@ -27,7 +28,7 @@ interface HarnessSocket extends RoomSocket {
   serverOpen(): void
   serverMessage(message: ServerMessage): void
   serverRaw(data: string): void
-  serverClose(): void
+  serverClose(code?: number, reason?: string): void
 }
 
 const ignoreOpen = () => undefined
@@ -39,7 +40,7 @@ function createHarness() {
   const createSocket = (url: string): HarnessSocket => {
     let onOpen: () => void = ignoreOpen
     let onMessage: (data: string) => void = ignoreMessage
-    let onClose: () => void = ignoreClose
+    let onClose: (code?: number, reason?: string) => void = ignoreClose
     const sent: Array<string> = []
     let clientClosed = false
 
@@ -71,7 +72,7 @@ function createHarness() {
       serverOpen: () => onOpen(),
       serverMessage: (message) => onMessage(JSON.stringify(message)),
       serverRaw: (data) => onMessage(data),
-      serverClose: () => onClose(),
+      serverClose: (code, reason) => onClose(code, reason),
     }
     sockets.push(socket)
     return socket
@@ -325,6 +326,22 @@ describe('createRoomConnection', () => {
     expect(errors).toEqual([
       { type: 'error', code: 'nickname_taken', message: 'Ada is already here' },
     ])
+  })
+
+  it('stops reconnecting on terminal close and retains the typed error', () => {
+    vi.useFakeTimers()
+    const harness = createHarness()
+    const connection = createPlayerConnection(harness.createSocket)
+    connection.connect()
+    const socket = lastSocket(harness.sockets)
+    socket.serverOpen()
+    socket.serverMessage({ type: 'error', code: 'game_not_found', message: 'No such room' })
+    socket.serverClose(ROOM_TERMINAL_CLOSE_CODE, 'game_not_found')
+    expect(connection.status).toBe('terminal')
+    expect(connection.error).toEqual({ code: 'game_not_found', message: 'No such room' })
+    connection.connect()
+    vi.advanceTimersByTime(30_000)
+    expect(harness.sockets).toHaveLength(1)
   })
 
   it('only sends while the socket is open', () => {
