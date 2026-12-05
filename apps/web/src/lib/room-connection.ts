@@ -238,7 +238,7 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
       socket = null
       if (code === ROOM_TERMINAL_CLOSE_CODE) {
         // Normally the preceding error frame supplies the human-readable message.
-        const cause = Schema.is(ErrorCodeSchema)(reason) ? reason : 'internal'
+        const cause = Schema.is(ErrorCodeSchema)(reason) ? reason : (error?.code ?? 'internal')
         if (error?.code !== cause) {
           handleServerMessage({
             type: 'error',

@@ -1,5 +1,5 @@
 import type { ClientMessage, Quiz, ServerMessage } from '@openquiz/shared'
-import { encodeClientMessage, parseServerMessage } from '@openquiz/shared'
+import { MAX_PLAYERS_PER_ROOM, encodeClientMessage, parseServerMessage } from '@openquiz/shared'
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
@@ -36,7 +36,7 @@ async function game(joinCode: string, quiz = makeQuiz()) {
   const host = await connect(joinCode, hostOptions)
   expect(await command(host, { type: 'host.join' })).toMatchObject({ view: { phase: 'lobby' } })
   const sockets = new Set([host])
-  const broadcast = (action: () => void | Promise<unknown>) => {
+  const broadcast = <T>(action: () => T) => {
     const frames = Promise.all([...sockets].map(async (ws) => [ws, await read(ws)] as const))
     return Promise.all([frames, action()]).then(([entries]) => new Map(entries))
   }
@@ -251,14 +251,6 @@ it('enforces the phase, question, choice, unique answer, host role and half-open
   expect(await command(ada, answer(0, 0))).toMatchObject({ code: 'wrong_phase' })
   expect(await command(ada, { type: 'host.end' })).toMatchObject({ code: 'unauthorized' })
   await g.send(g.host, { type: 'host.start' })
-  const lateJoiner = await connect(code)
-  expect(
-    await command(lateJoiner, {
-      type: 'player.join',
-      nickname: 'Cleo',
-      playerToken: token('Cleo'),
-    }),
-  ).toMatchObject({ code: 'game_not_joinable' })
   expect(await command(ada, answer(1, 0))).toMatchObject({ code: 'wrong_question' })
   expect(await command(ada, answer(0, 3))).toMatchObject({ code: 'invalid_message' })
   // Includes an otherwise valid command that is over budget only in UTF-8 bytes.
@@ -313,4 +305,93 @@ it('retains disconnected seats, but reveals as soon as all remaining connected p
     },
   })
   expect(await g.stub.getStatus()).toMatchObject({ playerCount: 2 })
+})
+
+it('ends early, retains a read-only final across reconnects, then releases the code and all storage', async () => {
+  const code = '302005'
+  const time = clock()
+  const g = await game(code)
+  const ada = await g.join('Ada')
+  await g.join('Bob')
+  await g.send(g.host, { type: 'host.start' })
+  time.elapsed(2000)
+  await g.send(ada, answer(0, 0))
+  const final = await g.send(g.host, { type: 'host.end' })
+  expect(final.get(ada)).toMatchObject({ view: { phase: 'final', rank: 1, score: 950 } })
+  expect(await command(ada, answer(0, 0))).toMatchObject({ code: 'game_finished' })
+  expect(await command(g.host, advance)).toMatchObject({ code: 'game_finished' })
+  expect(await initRoom(code)).toEqual({ ok: false, code: 'game_already_live' })
+  const stranger = await connect(code)
+  expect(
+    await command(stranger, { type: 'player.join', nickname: 'Cleo', playerToken: token('Cleo') }),
+  ).toMatchObject({ code: 'game_finished' })
+  const known = await connect(code)
+  g.sockets.add(known)
+  expect(
+    (await g.send(known, { type: 'player.join', nickname: 'Ada', playerToken: token('Ada') })).get(
+      known,
+    ),
+  ).toMatchObject({ view: { phase: 'final', score: 950 } })
+  await evictDurableObject(g.stub)
+  const retention = 24 * 60 * 60 * 1000
+  expect(await runInDurableObject(g.stub, (_r, ctx) => ctx.storage.getAlarm())).toBe(
+    time.start + 2000 + retention,
+  )
+  time.elapsed(2000 + retention)
+  const closed = new Promise<CloseEvent>((resolve) => {
+    g.host.addEventListener('close', resolve, { once: true })
+  })
+  const expired = await g.broadcast(() => runDurableObjectAlarm(g.stub))
+  expect(expired.get(g.host)).toMatchObject({ type: 'error', code: 'game_finished' })
+  expect(await closed).toMatchObject({ reason: 'game_finished' })
+  expect(await g.stub.getStatus()).toBeNull()
+  expect(await runDurableObjectAlarm(g.stub)).toBe(false)
+  expect(
+    await runInDurableObject(g.stub, (_r, ctx) =>
+      ctx.storage.sql
+        .exec(
+          "SELECT name FROM sqlite_master WHERE name IN ('room','players','answers','progress')",
+        )
+        .toArray(),
+    ),
+  ).toEqual([])
+  expect(await initRoom(code)).toEqual({ ok: true })
+  expect(await g.stub.getStatus()).toMatchObject({ phase: 'lobby', playerCount: 0 })
+  const oldSeat = await connect(code)
+  expect(
+    await command(oldSeat, { type: 'player.rejoin', playerToken: token('Ada') }),
+  ).toMatchObject({ code: 'player_unknown' })
+})
+
+it('counts offline seats against the room cap, but lets a known token rejoin a full lobby', async () => {
+  const code = '302006'
+  const g = await game(code)
+  const ws = await connect(code)
+  expect(
+    await command(ws, { type: 'player.join', nickname: '  Ada', playerToken: token('Ada') }),
+  ).toMatchObject({ code: 'invalid_message' })
+  // Seed offline seats in the actual DB rather than opening 199 fake phones.
+  await runInDurableObject(g.stub, (_r, ctx) => {
+    for (let i = 1; i < MAX_PLAYERS_PER_ROOM; i++) {
+      ctx.storage.sql.exec(
+        'INSERT INTO players (id, token, nickname, nickname_key, joined_at) VALUES (?, ?, ?, ?, 0)',
+        `p${i}`,
+        token(String(i)),
+        `Seat ${i}`,
+        `seat ${i}`,
+      )
+    }
+  })
+  const ada = await g.join('Ada')
+  expect(await g.stub.getStatus()).toMatchObject({
+    canJoin: false,
+    joinBlockedReason: 'room_full',
+    playerCount: MAX_PLAYERS_PER_ROOM,
+  })
+  expect(
+    await command(ws, { type: 'player.join', nickname: 'Bob', playerToken: token('Bob') }),
+  ).toMatchObject({ code: 'room_full' })
+  expect(
+    (await g.send(ada, { type: 'player.rejoin', playerToken: token('Ada') })).get(ada),
+  ).toMatchObject({ view: { nickname: 'Ada' } })
 })

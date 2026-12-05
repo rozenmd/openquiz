@@ -151,7 +151,7 @@ export class GameRoom extends DurableObject<ApiEnv> {
     switch (message.type) {
       case 'player.join':
       case 'player.rejoin':
-        this.join(ws, seat, room, message, now)
+        await this.join(ws, seat, room, message, now)
         return
       case 'player.answer':
         if (seat.role !== 'player') {
@@ -176,13 +176,13 @@ export class GameRoom extends DurableObject<ApiEnv> {
     }
   }
 
-  private join(
+  private async join(
     ws: WebSocket,
     seat: SocketAttachment,
     room: RoomSnapshot,
     message: Extract<ClientMessage, { type: 'player.join' | 'player.rejoin' }>,
     now: number,
-  ): void {
+  ): Promise<void> {
     // Idempotent join survives a lost first view even after the game starts.
     let id = this.store.playerByToken(message.playerToken)
     if (seat.role === 'host' || (seat.role === 'player' && seat.playerId !== id)) {
@@ -216,7 +216,7 @@ export class GameRoom extends DurableObject<ApiEnv> {
       id = reserved
     }
     attach(ws, { role: 'player', playerId: id })
-    this.publish(room, now)
+    await this.updateSeats(room, now)
   }
 
   private async hostCommand(
@@ -300,8 +300,12 @@ export class GameRoom extends DurableObject<ApiEnv> {
       sendError(ws, 'answer_already_submitted', 'this player already answered')
       return
     }
+    await this.updateSeats(room, now)
+  }
+
+  private async updateSeats(room: RoomSnapshot, now: number): Promise<void> {
     const players = this.store.players(room.questionIndex)
-    if (this.everyoneAnswered(players)) {
+    if (room.phase === 'question' && this.everyoneAnswered(players)) {
       await this.enter(room, 'reveal', now)
     } else {
       this.publish(room, now, this.ctx.getWebSockets(), players)
@@ -388,8 +392,9 @@ export class GameRoom extends DurableObject<ApiEnv> {
             terminate(socket, 'game_finished', 'this game has expired')
           }
         }
-        await this.ctx.storage.deleteAlarm()
+        // Do not cancel the durable retry before erasing the data.
         await this.store.erase()
+        await this.ctx.storage.deleteAlarm()
       })
     }
   }
