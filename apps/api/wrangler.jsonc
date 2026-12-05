@@ -8,11 +8,20 @@
     "enabled": true,
   },
 
-  // Game state will live in SQLite-backed Durable Objects. When the first one
-  // lands, export its class from src/index.ts and declare it here, for example:
-  //
-  // "durable_objects": {
-  //   "bindings": [{ "name": "GAME_ROOM", "class_name": "GameRoom" }]
-  // },
-  // "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }]
+  // All game and quiz state lives in SQLite-backed Durable Objects.
+  // `QuizLibrary` is one object per host (id derived from a hash of the host
+  // key); `GameRoom` is one object per live game (id derived from the join
+  // code). Classes are exported from src/index.ts.
+  "durable_objects": {
+    "bindings": [
+      { "name": "GAME_ROOM", "class_name": "GameRoom" },
+      { "name": "QUIZ_LIBRARY", "class_name": "QuizLibrary" },
+    ],
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["GameRoom", "QuizLibrary"],
+    },
+  ],
 }
