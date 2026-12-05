@@ -42,9 +42,11 @@ export function TextField({
         aria-invalid={error === undefined ? undefined : true}
         aria-describedby={describedBy}
         className={cn(
-          'min-h-12 w-full rounded-tile border-2 border-line bg-surface px-4 py-3 text-body text-ink',
-          'placeholder:text-ink-muted/70 focus:border-ink',
-          error !== undefined && 'border-danger',
+          'min-h-12 w-full rounded-tile border-2 bg-surface px-4 py-3 text-body text-ink',
+          'placeholder:text-ink-muted/70',
+          error === undefined
+            ? 'border-line focus:border-ink'
+            : 'border-danger focus:border-danger',
           inputClassName,
         )}
         {...props}

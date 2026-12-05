@@ -28,8 +28,8 @@ const STATE_CLASSES: Record<AnswerTileState, string> = {
   idle: '',
   selected: 'ring-4 ring-ink ring-offset-4 ring-offset-canvas',
   correct: 'ring-4 ring-success ring-offset-4 ring-offset-canvas',
-  wrong: 'ring-4 ring-danger ring-offset-4 ring-offset-canvas opacity-80',
-  muted: 'opacity-40 saturate-50',
+  wrong: 'ring-4 ring-danger ring-offset-4 ring-offset-canvas',
+  muted: '',
 }
 
 const STATE_TEXT: Partial<Record<AnswerTileState, string>> = {
@@ -102,34 +102,6 @@ function DotIcon({ className }: SVGProps<SVGSVGElement>) {
   )
 }
 
-function StateMark({ state }: { state: AnswerTileState }) {
-  if (state === 'correct') {
-    return (
-      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-on-tile text-success">
-        <CheckIcon className="size-4" />
-      </span>
-    )
-  }
-
-  if (state === 'wrong') {
-    return (
-      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-on-tile text-danger">
-        <CrossIcon className="size-4" />
-      </span>
-    )
-  }
-
-  if (state === 'selected') {
-    return (
-      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-on-tile text-brand-ink">
-        <DotIcon className="size-4" />
-      </span>
-    )
-  }
-
-  return null
-}
-
 function stateFor(
   choiceId: string,
   selectedId: string | null | undefined,
@@ -158,12 +130,26 @@ type TileContentProps = {
 
 function TileContent({ choice, index, state, layout, count }: TileContentProps) {
   const Icon = TILE_ICONS[index % TILE_ICONS.length] ?? SparkIcon
+  const StateIcon =
+    state === 'correct'
+      ? CheckIcon
+      : state === 'wrong'
+        ? CrossIcon
+        : state === 'selected'
+          ? DotIcon
+          : null
   const hiddenState = STATE_TEXT[state]
+  const compact = layout === 'phone'
 
   return (
     <>
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/15">
-        <Icon className="size-5" />
+      <span
+        className={cn(
+          'grid shrink-0 place-items-center rounded-xl bg-white/15',
+          compact ? 'size-9' : 'size-10',
+        )}
+      >
+        {StateIcon === null ? <Icon className="size-5" /> : <StateIcon className="size-5" />}
       </span>
       <span
         className={cn(
@@ -179,7 +165,6 @@ function TileContent({ choice, index, state, layout, count }: TileContentProps) 
           <span className="sr-only"> answers</span>
         </span>
       )}
-      <StateMark state={state} />
       {hiddenState === undefined ? null : <span className="sr-only">{hiddenState}</span>}
     </>
   )
@@ -228,10 +213,11 @@ export function AnswerTiles({
                 disabled={disabled}
                 onClick={() => onSelect(choice.id)}
                 className={cn(
-                  'flex w-full items-center gap-3 rounded-tile p-4 text-left text-on-tile shadow-card',
+                  'flex w-full items-center rounded-tile text-left text-on-tile shadow-card',
+                  layout === 'host' ? 'gap-3 p-4' : 'gap-2.5 p-3',
                   'transition-[filter,opacity,transform] duration-150 ease-snap',
                   'enabled:cursor-pointer enabled:hover:brightness-110 enabled:active:translate-y-px',
-                  'disabled:cursor-not-allowed',
+                  'disabled:cursor-not-allowed disabled:shadow-none disabled:brightness-90',
                   colour,
                   STATE_CLASSES[state],
                 )}
@@ -247,7 +233,8 @@ export function AnswerTiles({
             ) : (
               <div
                 className={cn(
-                  'flex w-full items-center gap-3 rounded-tile p-4 text-on-tile shadow-card',
+                  'flex w-full items-center rounded-tile text-on-tile shadow-card',
+                  layout === 'host' ? 'gap-3 p-4' : 'gap-2.5 p-3',
                   colour,
                   STATE_CLASSES[state],
                 )}

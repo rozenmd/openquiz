@@ -9,6 +9,9 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 3000,
     strictPort: true,
+    watch: {
+      ignored: ['**/e2e/.artifacts/**'],
+    },
   },
   plugins: [
     cloudflare({ viteEnvironment: { name: 'ssr' } }),

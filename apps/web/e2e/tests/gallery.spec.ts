@@ -4,6 +4,7 @@ import { capture } from '../screenshot'
 test('gallery renders components and answer states', async ({ page }, testInfo) => {
   await page.goto('/gallery')
   await expect(page.getByRole('heading', { name: 'Gallery', level: 1 })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-hydrated', 'true')
 
   const optionA = page.getByRole('button', { name: /Option A/ }).first()
   const optionB = page.getByRole('button', { name: /Option B/ }).first()
@@ -15,7 +16,7 @@ test('gallery renders components and answer states', async ({ page }, testInfo) 
   await expect(optionB).toContainText('Correct answer')
   await expect(optionA).toContainText('incorrect')
 
-  const joinCode = page.getByLabel('Join code')
+  const joinCode = page.getByRole('textbox', { name: 'Join code' })
   await joinCode.fill('12ab34')
   await expect(joinCode).toHaveValue('1234')
 

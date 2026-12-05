@@ -79,6 +79,11 @@ function Gallery() {
   const [code, setCode] = useState('')
   const [endsAt, setEndsAt] = useState(() => Date.now() + 20_000)
 
+  // Lets the browser tests wait for hydration instead of racing the click.
+  useEffect(() => {
+    document.documentElement.dataset.hydrated = 'true'
+  }, [])
+
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-12 px-safe pt-safe pb-safe">
       <ScreenHeader
@@ -102,15 +107,42 @@ function Gallery() {
         }
       />
 
+      <nav
+        aria-label="Sections"
+        className="flex flex-wrap gap-x-5 gap-y-2 text-small font-semibold"
+      >
+        {[
+          ['screens', 'Screen shells'],
+          ['buttons', 'Buttons'],
+          ['inputs', 'Inputs'],
+          ['panels', 'Panels'],
+          ['answers', 'Answer tiles'],
+          ['countdown', 'Countdown'],
+          ['join-code', 'Join code'],
+          ['players', 'Players'],
+          ['leaderboard', 'Leaderboard'],
+          ['status', 'Status'],
+        ].map(([id, label]) => (
+          <a
+            key={id}
+            href={`#${id}`}
+            className="underline decoration-line decoration-2 underline-offset-4 hover:decoration-ink"
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
+
       <Section id="screens" title="Screen shells">
         <div className="grid gap-4 md:grid-cols-2">
-          <div className="h-72 overflow-hidden rounded-card border border-line bg-canvas">
+          <div className="h-72 overflow-hidden rounded-card border border-line bg-canvas [&>div]:min-h-0">
             <PhoneScreen as="div">
               <ScreenHeader title="Phone screen" headingLevel={2} />
               <Button fullWidth>Primary</Button>
+              <StatusMessage>Waiting</StatusMessage>
             </PhoneScreen>
           </div>
-          <div className="h-72 overflow-hidden rounded-card border border-line bg-canvas">
+          <div className="h-72 overflow-hidden rounded-card border border-line bg-canvas [&>div]:min-h-0">
             <HostScreen as="div">
               <ScreenHeader title="Host screen" headingLevel={2} />
               <JoinCode code="482913" />

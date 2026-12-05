@@ -3,6 +3,33 @@ import { test as base } from '@playwright/test'
 
 const CDP_ENDPOINT = process.env.PLAYWRIGHT_CDP_URL
 
+/** Accepts a ws:// endpoint or an http(s) DevTools endpoint and resolves it. */
+async function resolveEndpoint(endpoint: string): Promise<string> {
+  if (endpoint.startsWith('ws://') || endpoint.startsWith('wss://')) {
+    return endpoint
+  }
+
+  const versionUrl = new URL('/json/version', endpoint)
+  const response = await fetch(versionUrl)
+
+  if (!response.ok) {
+    throw new Error(`Could not read ${versionUrl.href}: HTTP ${response.status}`)
+  }
+
+  const version: unknown = await response.json()
+
+  if (
+    typeof version === 'object' &&
+    version !== null &&
+    'webSocketDebuggerUrl' in version &&
+    typeof version.webSocketDebuggerUrl === 'string'
+  ) {
+    return version.webSocketDebuggerUrl
+  }
+
+  throw new Error(`${versionUrl.href} did not return a webSocketDebuggerUrl`)
+}
+
 /**
  * Browser fixture: connect to a remote Chrome DevTools endpoint when
  * `PLAYWRIGHT_CDP_URL` is set, otherwise launch a local Chromium.
@@ -10,9 +37,10 @@ const CDP_ENDPOINT = process.env.PLAYWRIGHT_CDP_URL
 export const test = base.extend({
   browser: [
     async ({ playwright }, use) => {
-      const browser: Browser = CDP_ENDPOINT
-        ? await playwright.chromium.connectOverCDP(CDP_ENDPOINT)
-        : await playwright.chromium.launch({ headless: true })
+      const browser: Browser =
+        CDP_ENDPOINT === undefined
+          ? await playwright.chromium.launch({ headless: true })
+          : await playwright.chromium.connectOverCDP(await resolveEndpoint(CDP_ENDPOINT))
 
       await use(browser)
       await browser.close()
