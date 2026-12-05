@@ -22,7 +22,9 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
   const [deleting, setDeleting] = useState<QuizSummary | null>(null)
 
   async function run(action: Pending) {
-    if (pending !== null) return
+    if (pending !== null) {
+      return
+    }
     setPending(action)
     setError('')
     try {

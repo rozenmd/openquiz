@@ -62,7 +62,9 @@ export function fromQuiz(quiz: Quiz): Draft {
 }
 
 export function removeChoice(q: DraftQuestion, index: number): DraftQuestion {
-  if (q.choices.length <= MIN_CHOICES_PER_QUESTION || q.choices[index] === undefined) return q
+  if (q.choices.length <= MIN_CHOICES_PER_QUESTION || q.choices[index] === undefined) {
+    return q
+  }
   return {
     ...q,
     choices: q.choices.filter((_, i) => i !== index),
@@ -76,7 +78,9 @@ export function removeChoice(q: DraftQuestion, index: number): DraftQuestion {
 
 export function moveQuestion(draft: Draft, from: number, by: -1 | 1): Draft {
   const question = draft.questions[from]
-  if (question === undefined || draft.questions[from + by] === undefined) return draft
+  if (question === undefined || draft.questions[from + by] === undefined) {
+    return draft
+  }
   const questions = [...draft.questions]
   questions.splice(from, 1)
   questions.splice(from + by, 0, question)
@@ -89,16 +93,24 @@ const decode = Schema.decodeUnknownResult(QuizInputSchema, { errors: 'all' })
 const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1()
 
 function fieldMessage(path: string): string {
-  if (path === 'title') return `Enter a title (up to ${QUIZ_TITLE_MAX_LENGTH} characters).`
-  if (path.endsWith('.text'))
+  if (path === 'title') {
+    return `Enter a title (up to ${QUIZ_TITLE_MAX_LENGTH} characters).`
+  }
+  if (path.endsWith('.text')) {
     return `Enter a question (up to ${QUESTION_TEXT_MAX_LENGTH} characters).`
-  if (path.endsWith('.correctChoiceIndex')) return 'Select the correct answer.'
-  if (path.endsWith('.timeLimitSeconds'))
+  }
+  if (path.endsWith('.correctChoiceIndex')) {
+    return 'Select the correct answer.'
+  }
+  if (path.endsWith('.timeLimitSeconds')) {
     return `Enter a whole number from ${MIN_TIME_LIMIT_SECONDS} to ${MAX_TIME_LIMIT_SECONDS}.`
-  if (path.endsWith('.choices'))
+  }
+  if (path.endsWith('.choices')) {
     return `Use ${MIN_CHOICES_PER_QUESTION}–${MAX_CHOICES_PER_QUESTION} choices.`
-  if (path.includes('.choices.'))
+  }
+  if (path.includes('.choices.')) {
     return `Enter a choice (up to ${CHOICE_TEXT_MAX_LENGTH} characters).`
+  }
   return `Use ${MIN_QUESTIONS_PER_QUIZ}–${MAX_QUESTIONS_PER_QUIZ} questions.`
 }
 
@@ -113,7 +125,9 @@ export function validateDraft(draft: Draft): Validation {
       timeLimitSeconds: Number(q.timeLimitSeconds),
     })),
   })
-  if (Result.isSuccess(result)) return { ok: true, input: result.success }
+  if (Result.isSuccess(result)) {
+    return { ok: true, input: result.success }
+  }
 
   const errors = new Map<string, string>()
   for (const issue of formatIssues(result.failure.issue).issues) {

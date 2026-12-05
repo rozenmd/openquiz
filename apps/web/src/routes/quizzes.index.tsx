@@ -15,9 +15,10 @@ export const Route = createFileRoute('/quizzes/')({
 
 function QuizzesPage() {
   const result = Route.useLoaderData()
-  if (!result.ok)
+  if (!result.ok) {
     return (
       <QuizLoadError title="Your quizzes" message={`Could not load quizzes: ${result.message}`} />
     )
+  }
   return <QuizLibrary quizzes={result.value.quizzes} />
 }
