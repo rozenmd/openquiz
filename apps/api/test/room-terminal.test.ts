@@ -1,4 +1,3 @@
-/// <reference types="@cloudflare/vitest-plugin/types" />
 import { ROOM_TERMINAL_CLOSE_CODE } from '@openquiz/shared'
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'

@@ -1,5 +1,5 @@
 import type { ClientMessage, Quiz, ServerMessage } from '@openquiz/shared'
-import { MAX_PLAYERS_PER_ROOM, encodeClientMessage, parseServerMessage } from '@openquiz/shared'
+import { encodeClientMessage, parseServerMessage } from '@openquiz/shared'
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
@@ -363,35 +363,87 @@ it('ends early, retains a read-only final across reconnects, then releases the c
   ).toMatchObject({ code: 'player_unknown' })
 })
 
-it('counts offline seats against the room cap, but lets a known token rejoin a full lobby', async () => {
-  const code = '302006'
-  const g = await game(code)
-  const ws = await connect(code)
-  expect(
-    await command(ws, { type: 'player.join', nickname: '  Ada', playerToken: token('Ada') }),
-  ).toMatchObject({ code: 'invalid_message' })
-  // Seed offline seats in the actual DB rather than opening 199 fake phones.
-  await runInDurableObject(g.stub, (_r, ctx) => {
-    for (let i = 1; i < MAX_PLAYERS_PER_ROOM; i++) {
-      ctx.storage.sql.exec(
-        'INSERT INTO players (id, token, nickname, nickname_key, joined_at) VALUES (?, ?, ?, ?, 0)',
-        `p${i}`,
-        token(String(i)),
-        `Seat ${i}`,
-        `seat ${i}`,
-      )
-    }
-  })
+it('admits new seats in question, reveal and leaderboard without a fresh clock or retroactive points', async () => {
+  const code = '302007'
+  const time = clock()
+  const g = await game(code, twoQuestions())
   const ada = await g.join('Ada')
-  expect(await g.stub.getStatus()).toMatchObject({
-    canJoin: false,
-    joinBlockedReason: 'room_full',
-    playerCount: MAX_PLAYERS_PER_ROOM,
+  const bob = await g.join('Bob')
+  const lateJoin = async (name: string) => {
+    const ws = await connect(code)
+    g.sockets.add(ws)
+    const views = await g.send(ws, {
+      type: 'player.join',
+      nickname: name,
+      playerToken: token(name),
+    })
+    return { ws, host: views.get(g.host), player: views.get(ws) }
+  }
+  await g.send(g.host, { type: 'host.start' })
+  await g.send(ada, answer(0, 0))
+  time.elapsed(5000)
+  const mid = await lateJoin('Mid')
+  expect(mid.host).toMatchObject({ view: { phase: 'question', playerCount: 3, answeredCount: 1 } })
+  expect(mid.player).toMatchObject({
+    view: { answered: false, score: 0, endsAt: time.start + 20_000, serverTime: time.start + 5000 },
   })
-  expect(
-    await command(ws, { type: 'player.join', nickname: 'Bob', playerToken: token('Bob') }),
-  ).toMatchObject({ code: 'room_full' })
-  expect(
-    (await g.send(ada, { type: 'player.rejoin', playerToken: token('Ada') })).get(ada),
-  ).toMatchObject({ view: { nickname: 'Ada' } })
+  if (mid.player?.type !== 'view' || mid.player.view.role !== 'player') {
+    throw new Error('expected a late-joining player')
+  }
+  const midId = mid.player.view.playerId
+  g.sockets.delete(mid.ws)
+  mid.ws.close()
+  const midAgain = await connect(code)
+  g.sockets.add(midAgain)
+  const restored = await g.send(midAgain, { type: 'player.rejoin', playerToken: token('Mid') })
+  expect(restored.get(midAgain)).toMatchObject({
+    view: { playerId: midId, endsAt: time.start + 20_000 },
+  })
+  // Both original players have answered; the connected latecomer holds the round open.
+  expect((await g.send(bob, answer(0, 1))).get(g.host)).toMatchObject({
+    view: { phase: 'question', playerCount: 3, answeredCount: 2 },
+  })
+  time.elapsed(10_000)
+  const reveal = await g.send(midAgain, answer(0, 0))
+  expect(reveal.get(midAgain)).toMatchObject({ view: { phase: 'reveal', score: 750, rank: 2 } })
+  expect(reveal.get(bob)).toMatchObject({
+    view: { chosenChoiceIndex: 1, wasCorrect: false, pointsAwarded: 0 },
+  })
+  const after = await lateJoin('After')
+  expect(after.host).toMatchObject({
+    view: { phase: 'reveal', playerCount: 4, answeredCount: 3, choiceCounts: [2, 1, 0] },
+  })
+  expect(after.player).toMatchObject({
+    view: {
+      phase: 'reveal',
+      chosenChoiceIndex: null,
+      wasCorrect: false,
+      pointsAwarded: 0,
+      score: 0,
+      rank: 3,
+    },
+  })
+  await g.send(g.host, advance)
+  const last = await lateJoin('Last')
+  const leaderboard = [
+    { nickname: 'Ada', rank: 1 },
+    { nickname: 'Mid', rank: 2 },
+    { nickname: 'After', rank: 3 },
+    { nickname: 'Bob', rank: 3 },
+    { nickname: 'Last', rank: 3 },
+  ]
+  expect(last.host).toMatchObject({ view: { phase: 'leaderboard', leaderboard } })
+  expect(last.player).toMatchObject({
+    view: { phase: 'leaderboard', rank: 3, score: 0, leaderboard },
+  })
+  await g.send(g.host, advance)
+  await g.send(after.ws, answer(1, 1))
+  await g.send(last.ws, answer(1, 1))
+  const final = await g.send(g.host, { type: 'host.end' })
+  expect(final.get(last.ws)).toMatchObject({
+    view: { phase: 'final', playerCount: 5, score: 1000, rank: 1 },
+  })
+  expect(final.get(after.ws)).toMatchObject({
+    view: { phase: 'final', playerCount: 5, score: 1000, rank: 1 },
+  })
 })
