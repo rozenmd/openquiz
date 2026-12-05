@@ -34,8 +34,8 @@ export async function getHealth(transport: ApiTransport = apiTransport): Promise
 
   try {
     response = await transport('/health')
-  } catch (cause) {
-    const detail = cause instanceof Error ? cause.message : String(cause)
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
     return { ok: false, message: `Could not reach the API (${detail})` }
   }
 

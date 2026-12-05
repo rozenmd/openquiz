@@ -18,6 +18,7 @@
     "format:check": "vp fmt --check ."
   },
   "devDependencies": {
+    "@cloudflare/oxlint-config": "0.2.0",
     "vite-plus": "catalog:"
   }
 }

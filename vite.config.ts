@@ -1,3 +1,4 @@
+import cloudflare from '@cloudflare/oxlint-config/vite-plus'
 import { defineConfig } from 'vite-plus'
 
 // Generated files stay out of both the formatter and the linter; they are
@@ -25,18 +26,19 @@ export default defineConfig({
     ],
   },
   lint: {
-    ignorePatterns,
-    plugins: ['typescript', 'unicorn', 'oxc', 'react', 'jsx-a11y', 'import'],
-    categories: {
-      correctness: 'error',
-      suspicious: 'error',
-    },
-    rules: {
-      // React 17+ runs JSX through the automatic runtime; the legacy rule does
-      // not apply to this codebase.
-      'react/react-in-jsx-scope': 'off',
-      // Effect exposes its tagged-error discriminant as `_tag`.
-      'no-underscore-dangle': 'off',
-    },
+    extends: [cloudflare],
+    env: cloudflare.env,
+    ignorePatterns: [...cloudflare.ignorePatterns, ...ignorePatterns],
+    overrides: [
+      {
+        files: ['apps/web/src/routes/__root.tsx'],
+        rules: {
+          // HTML requires the `meta charset` value to be an ASCII
+          // case-insensitive match for `utf-8`; this rule prefers `utf8`,
+          // which browsers accept but the spec does not.
+          'unicorn/text-encoding-identifier-case': 'off',
+        },
+      },
+    ],
   },
 })
