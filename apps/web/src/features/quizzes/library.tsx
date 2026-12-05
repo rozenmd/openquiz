@@ -1,4 +1,8 @@
-import { MAX_QUESTIONS_PER_QUIZ, MIN_QUESTIONS_PER_QUIZ } from '@openquiz/shared'
+import {
+  MAX_QUESTIONS_PER_QUIZ,
+  MAX_QUIZZES_PER_HOST,
+  MIN_QUESTIONS_PER_QUIZ,
+} from '@openquiz/shared'
 import type { QuizSummary } from '@openquiz/shared'
 import { Link, useHydrated, useNavigate, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -42,7 +46,11 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
         case 'start': {
           const result = await createGame({ data: action.id })
           if (!result.ok) {
-            setError(`Could not start game: ${result.message}`)
+            setError(
+              result.code === 'join_code_taken'
+                ? 'No join code was available. Try starting the game again.'
+                : `Could not start game: ${result.message}`,
+            )
             break
           }
           await navigate({ to: '/host/$code', params: { code: result.value.game.joinCode } })
@@ -69,11 +77,13 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
     }
   }
 
+  const atCapacity = quizzes.length >= MAX_QUIZZES_PER_HOST
   const createButton = (
     <Button
       id="new-quiz"
       size="lg"
-      disabled={!hydrated || pending !== null}
+      disabled={!hydrated || pending !== null || atCapacity}
+      aria-describedby={atCapacity ? 'quiz-limit' : undefined}
       onClick={() => void run({ type: 'create' })}
     >
       {pending?.type === 'create' ? 'Creating…' : 'New quiz'}
@@ -85,6 +95,11 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
         title="Your quizzes"
         actions={quizzes.length === 0 ? undefined : createButton}
       />
+      {atCapacity ? (
+        <p id="quiz-limit" className="max-w-[56ch] text-pretty">
+          Delete a quiz to create another. Your library holds up to {MAX_QUIZZES_PER_HOST} quizzes.
+        </p>
+      ) : null}
       {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
       {quizzes.length === 0 ? (
         <EmptyState label="No quizzes yet" action={createButton} />

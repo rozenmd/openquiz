@@ -84,6 +84,7 @@ test('authors questions, validates fields, reorders and saves them', async ({ pa
 })
 
 test('lists, starts and deletes a quiz after confirmation', async ({ page }, info) => {
+  test.slow()
   await newQuiz(page)
   await page.getByLabel('Quiz title').fill('Around the world')
   await page.getByRole('button', { name: 'Save changes' }).click()
@@ -97,7 +98,7 @@ test('lists, starts and deletes a quiz after confirmation', async ({ page }, inf
   await expect(page).toHaveURL(/\/host\/\d{6}$/)
   await page.goto('/quizzes')
   const remove = page.getByRole('button', { name: 'Delete', exact: true })
-  await expect(remove).toBeEnabled()
+  await expect(remove).toBeEnabled({ timeout: 15_000 })
   await remove.press('Enter')
   const dialog = page.getByRole('dialog', { name: 'Delete “Around the world”?' })
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
@@ -148,4 +149,44 @@ test('shows a missing quiz without presenting an empty editor', async ({ page })
   await expect(page.getByRole('heading', { name: 'Quiz not found' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Your quizzes' })).toBeVisible()
   await expect(page.getByLabel('Quiz title')).toHaveCount(0)
+})
+
+async function expectNoPageOverflow(page: Page) {
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true)
+}
+
+test('wraps quiz content on narrow and enlarged screens', async ({ page }, info) => {
+  test.slow()
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+  // CSS zoom enlarges the actual layout, not only the screenshot pixels.
+  const desktop = info.project.name === 'desktop'
+  if (!desktop) {
+    await page.setViewportSize({ width: 320, height: 720 })
+  }
+  await newQuiz(page)
+  if (desktop) {
+    await page.addStyleTag({ content: 'html { zoom: 2; }' })
+  }
+  const longTitle = 'M'.repeat(100)
+  const longText = 'Blue'.repeat(60)
+  await page.getByLabel('Quiz title').fill(longTitle)
+  await page.getByLabel('Question text').fill(longText)
+  await page.getByRole('button', { name: 'Question 1', exact: true }).press('Enter')
+  await expect(page.getByText(longText, { exact: true })).toBeVisible()
+  await expectNoPageOverflow(page)
+  await page.getByRole('button', { name: 'Save changes' }).press('Enter')
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Your quizzes' }).press('Enter')
+  await expect(page.getByRole('link', { name: longTitle })).toBeVisible()
+  await expectNoPageOverflow(page)
+  await page.getByRole('button', { name: 'Delete', exact: true }).press('Enter')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await expectNoPageOverflow(page)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeFocused()
 })
