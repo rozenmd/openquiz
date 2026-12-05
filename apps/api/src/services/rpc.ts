@@ -24,8 +24,7 @@ export function rpcError<T = never>(code: ErrorCode, message: string): RpcResult
 export function callPromise<T>(call: () => Promise<T>): Effect.Effect<T, ApiServiceError> {
   return Effect.tryPromise({
     try: call,
-    catch: (cause) =>
-      new ApiServiceError({ code: 'internal', message: describeCause(cause) }),
+    catch: (cause) => new ApiServiceError({ code: 'internal', message: describeCause(cause) }),
   })
 }
 

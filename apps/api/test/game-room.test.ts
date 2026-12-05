@@ -1,13 +1,19 @@
-import { GameStatusSchema, RoomInitResultSchema } from '@openquiz/shared'
+import { GameResponseSchema, GameStatusSchema, RoomInitResultSchema } from '@openquiz/shared'
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vite-plus/test'
 import { env } from 'cloudflare:workers'
 import { TEST_HOST_KEY, connect, fetchApp, initRoom, makeQuiz, nextMessage } from './helpers'
 
 function decodeGameStatus(body: unknown) {
-  const decoded = Schema.decodeUnknownResult(GameStatusSchema)(body)
-  if (Result.isFailure(decoded)) throw new Error(String(decoded.failure))
-  return decoded.success
+  const response = Schema.decodeUnknownResult(GameResponseSchema)(body)
+  if (Result.isFailure(response)) {
+    throw new Error(String(response.failure))
+  }
+  const status = Schema.decodeUnknownResult(GameStatusSchema)(response.success.game)
+  if (Result.isFailure(status)) {
+    throw new Error(String(status.failure))
+  }
+  return status.success
 }
 
 describe('game room WebSocket', () => {
@@ -20,20 +26,22 @@ describe('game room WebSocket', () => {
 
     const message = await nextMessage(socket)
     expect(message.type).toBe('view')
-    if (message.type !== 'view') return
+    if (message.type !== 'view') {
+      return
+    }
 
     expect(message.view.role).toBe('player')
     expect(message.view.phase).toBe('lobby')
     expect(message.joinCode).toBe(joinCode)
-    if (message.view.role !== 'player' || message.view.phase !== 'lobby') return
+    if (message.view.role !== 'player' || message.view.phase !== 'lobby') {
+      return
+    }
 
     expect(message.view.nickname).toBe('Ada')
     expect(message.view.quizTitle).toBe('Solar system')
     expect(message.view.questionCount).toBe(1)
     expect(message.view.playerToken.length).toBeGreaterThanOrEqual(16)
-    expect(message.view.players).toEqual([
-      { playerId: message.view.playerId, nickname: 'Ada' },
-    ])
+    expect(message.view.players).toEqual([{ playerId: message.view.playerId, nickname: 'Ada' }])
   })
 
   it('lets the host join with its host key and see the lobby', async () => {
@@ -45,7 +53,9 @@ describe('game room WebSocket', () => {
 
     const message = await nextMessage(socket)
     expect(message.type).toBe('view')
-    if (message.type !== 'view') return
+    if (message.type !== 'view') {
+      return
+    }
     expect(message.view.role).toBe('host')
     expect(message.view.phase).toBe('lobby')
   })
@@ -101,7 +111,9 @@ describe('game room WebSocket', () => {
     const first = await connect(joinCode)
     first.send(JSON.stringify({ type: 'player.join', nickname: 'Ada' }))
     const joined = await nextMessage(first)
-    if (joined.type !== 'view' || joined.view.role !== 'player') throw new Error('expected a view')
+    if (joined.type !== 'view' || joined.view.role !== 'player') {
+      throw new Error('expected a view')
+    }
 
     const second = await connect(joinCode)
     second.send(JSON.stringify({ type: 'player.rejoin', playerToken: joined.view.playerToken }))
@@ -162,7 +174,9 @@ describe('GameRoom Durable Object', () => {
     })
 
     const decoded = Schema.decodeUnknownResult(RoomInitResultSchema)(second)
-    if (Result.isFailure(decoded)) throw new Error(String(decoded.failure))
+    if (Result.isFailure(decoded)) {
+      throw new Error(String(decoded.failure))
+    }
     expect(decoded.success).toEqual({ ok: false, code: 'game_already_live' })
   })
 
@@ -173,8 +187,7 @@ describe('GameRoom Durable Object', () => {
     const response = await fetchApp(`/games/${joinCode}`)
     expect(response.status).toBe(200)
 
-    const body = (await response.json()) as { game: unknown }
-    const status = decodeGameStatus(body.game)
+    const status = decodeGameStatus(await response.json())
     expect(status.joinCode).toBe(joinCode)
     expect(status.phase).toBe('lobby')
     expect(status.canJoin).toBe(true)

@@ -1,23 +1,19 @@
 import type { Quiz, ServerMessage } from '@openquiz/shared'
 import { hashHostKey, parseServerMessage } from '@openquiz/shared'
 import { env } from 'cloudflare:workers'
-import { exports } from 'cloudflare:workers'
-
-/** The Worker entry, typed for the tests (GlobalProps is not declared here). */
-interface AppWorker {
-  fetch(request: string | URL | Request, init?: RequestInit): Promise<Response>
-}
-
-const appWorker = (exports as unknown as { default: AppWorker }).default
+import app from '../src/index'
 
 /** A syntactically valid host key; tests do not need real entropy. */
 export const TEST_HOST_KEY = 'a'.repeat(64)
 
 export const ORIGIN = 'https://openquiz.test'
 
-/** Calls the Worker's default export, so tests exercise the real Hono app. */
-export function fetchApp(path: string, init?: RequestInit): Promise<Response> {
-  return appWorker.fetch(`${ORIGIN}${path}`, init)
+/**
+ * Calls the Worker entry (the Hono app) directly with the test bindings, so
+ * requests and Durable Object calls run in the real Workers runtime.
+ */
+export async function fetchApp(path: string, init?: RequestInit): Promise<Response> {
+  return app.fetch(new Request(`${ORIGIN}${path}`, init), env)
 }
 
 export function makeQuiz(overrides: Partial<Quiz> = {}): Quiz {
@@ -58,21 +54,25 @@ export interface ConnectOptions {
   readonly hostKey?: string
 }
 
-/** Opens a WebSocket through the Worker's default export. */
+/** Opens a WebSocket through the Worker entry. */
 export async function connect(
   joinCode: string,
   { role = 'player', hostKey }: ConnectOptions = {},
 ): Promise<WebSocket> {
-  const url = `${ORIGIN}/rooms/${joinCode}/ws?role=${role}`
-  const headers: Record<string, string> = { Upgrade: 'websocket' }
-  if (hostKey !== undefined) headers.Authorization = `Bearer ${hostKey}`
+  const url = `/rooms/${joinCode}/ws?role=${role}`
+  const headers = new Headers({ Upgrade: 'websocket' })
+  if (hostKey !== undefined) {
+    headers.set('Authorization', `Bearer ${hostKey}`)
+  }
 
-  const response = await appWorker.fetch(url, { headers })
+  const response = await fetchApp(url, { headers })
   if (response.status !== 101) {
     throw new Error(`expected a 101 upgrade, got ${response.status}: ${await response.text()}`)
   }
   const socket = response.webSocket
-  if (socket === null) throw new Error('101 response has no webSocket')
+  if (socket === null) {
+    throw new Error('101 response has no webSocket')
+  }
   socket.accept()
   return socket
 }

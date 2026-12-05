@@ -7,7 +7,9 @@ const authHeaders = { Authorization: `Bearer ${TEST_HOST_KEY}` }
 
 function decodeError(body: unknown) {
   const decoded = Schema.decodeUnknownResult(ApiErrorSchema)(body)
-  if (Result.isFailure(decoded)) throw new Error(String(decoded.failure))
+  if (Result.isFailure(decoded)) {
+    throw new Error(String(decoded.failure))
+  }
   return decoded.success
 }
 
@@ -37,7 +39,9 @@ describe('quiz routes', () => {
 
     expect(response.status).toBe(200)
     const decoded = Schema.decodeUnknownResult(QuizListResponseSchema)(await response.json())
-    if (Result.isFailure(decoded)) throw new Error(String(decoded.failure))
+    if (Result.isFailure(decoded)) {
+      throw new Error(String(decoded.failure))
+    }
     expect(decoded.success.quizzes).toEqual([])
   })
 

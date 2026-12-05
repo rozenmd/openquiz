@@ -1,13 +1,11 @@
-import {
-  CreateGameRequestSchema,
-  JOIN_CODE_REGEX,
-  type GameResponse,
-} from '@openquiz/shared'
+import { CreateGameRequestSchema, JOIN_CODE_REGEX } from '@openquiz/shared'
+import type { GameResponse } from '@openquiz/shared'
 import { Result, Schema } from 'effect'
 import { Hono } from 'hono'
 import type { ApiEnv } from '../env'
 import { apiError, readHostKey } from '../http'
-import { runRoute, type AppRuntime } from '../runtime'
+import { runRoute } from '../runtime'
+import type { AppRuntime } from '../runtime'
 import { GameRoomsService } from './room-service'
 
 /**
@@ -43,17 +41,23 @@ export function createGamesRouter(runtime: AppRuntime) {
 
   games.post('/', async (c) => {
     const hostKey = readHostKey(c)
-    if (hostKey === undefined) return apiError(c, 'unauthorized', 'a host key is required')
+    if (hostKey === undefined) {
+      return apiError(c, 'unauthorized', 'a host key is required')
+    }
 
     const decoded = Schema.decodeUnknownResult(CreateGameRequestSchema)(await readJson(c.req.raw))
-    if (Result.isFailure(decoded)) return apiError(c, 'invalid_request', decoded.failure.message)
+    if (Result.isFailure(decoded)) {
+      return apiError(c, 'invalid_request', decoded.failure.message)
+    }
 
     const outcome = await runRoute(
       runtime,
       c.env,
       GameRoomsService.use((rooms) => rooms.createGame(hostKey, decoded.success.quizId)),
     )
-    if (!outcome.ok) return apiError(c, outcome.error.code, outcome.error.message)
+    if (!outcome.ok) {
+      return apiError(c, outcome.error.code, outcome.error.message)
+    }
 
     return c.json({ game: outcome.value } satisfies GameResponse, 201)
   })
@@ -69,8 +73,12 @@ export function createGamesRouter(runtime: AppRuntime) {
       c.env,
       GameRoomsService.use((rooms) => rooms.getGame(code)),
     )
-    if (!outcome.ok) return apiError(c, outcome.error.code, outcome.error.message)
-    if (outcome.value === null) return apiError(c, 'game_not_found', `no game for code ${code}`)
+    if (!outcome.ok) {
+      return apiError(c, outcome.error.code, outcome.error.message)
+    }
+    if (outcome.value === null) {
+      return apiError(c, 'game_not_found', `no game for code ${code}`)
+    }
 
     return c.json({ game: outcome.value } satisfies GameResponse)
   })
@@ -78,10 +86,13 @@ export function createGamesRouter(runtime: AppRuntime) {
   return games
 }
 
-async function readJson(request: Request): Promise<unknown> {
+/** Parses the request body as JSON; `null` when it is not valid JSON. */
+async function readJson(request: Request): Promise<Schema.Json> {
   try {
-    return (await request.json()) as unknown
+    const body: unknown = await request.json()
+    const decoded = Schema.decodeUnknownResult(Schema.Json)(body)
+    return Result.isSuccess(decoded) ? decoded.success : null
   } catch {
-    return undefined
+    return null
   }
 }

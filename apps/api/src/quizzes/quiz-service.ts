@@ -1,7 +1,6 @@
 import type { Quiz, QuizInput, QuizSummary } from '@openquiz/shared'
 import { hashHostKey } from '@openquiz/shared'
 import { Context, Effect, Layer } from 'effect'
-import type { QuizLibrary } from './quiz-library'
 import { EnvService } from '../services/env'
 import { ApiServiceError, describeCause } from '../services/api-error'
 import { callRpc } from '../services/rpc'

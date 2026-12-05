@@ -45,8 +45,12 @@ export function apiError(c: Context, code: ErrorCode, message: string): Response
  */
 export function readHostKey(c: Context): string | undefined {
   const header = c.req.header('authorization')
-  if (header === undefined) return undefined
+  if (header === undefined) {
+    return undefined
+  }
   const [scheme, token] = header.split(' ')
-  if (scheme?.toLowerCase() !== 'bearer' || token === undefined) return undefined
+  if (scheme?.toLowerCase() !== 'bearer' || token === undefined) {
+    return undefined
+  }
   return HOST_KEY_REGEX.test(token) ? token : undefined
 }

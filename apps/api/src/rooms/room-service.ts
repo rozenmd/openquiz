@@ -2,10 +2,11 @@ import type { GameStatus, Quiz, RoomInitResult } from '@openquiz/shared'
 import {
   JOIN_CODE_ATTEMPTS,
   MAX_PLAYERS_PER_ROOM,
+  RoomInitResultSchema,
   generateJoinCode,
   hashHostKey,
 } from '@openquiz/shared'
-import { Context, Effect, Layer } from 'effect'
+import { Context, Effect, Layer, Result, Schema } from 'effect'
 import { ApiServiceError, describeCause } from '../services/api-error'
 import { EnvService } from '../services/env'
 import { callPromise } from '../services/rpc'
@@ -65,10 +66,10 @@ const createRoomForQuiz = Effect.fnUntraced(function* (hostKey: string, quiz: Qu
   for (let attempt = 1; attempt <= JOIN_CODE_ATTEMPTS; attempt += 1) {
     const joinCode = generateJoinCode()
     const stub = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(joinCode))
-    // Workers RPC maps a union return type into a promise-ified shape that
-    // TypeScript cannot discriminate; the runtime value is a plain object.
-    const result = yield* callPromise(
-      () => stub.initRoom({ joinCode, hostKeyHash, quiz }) as unknown as Promise<RoomInitResult>,
+    // Workers RPC maps a union return type into a promise-ified shape, so the
+    // value is re-validated with the shared schema at this boundary.
+    const result = yield* callPromise(() =>
+      readInitResult(stub.initRoom({ joinCode, hostKeyHash, quiz })),
     )
 
     if (result.ok) {
@@ -96,3 +97,12 @@ const createRoomForQuiz = Effect.fnUntraced(function* (hostKey: string, quiz: Qu
     message: `could not allocate a free join code in ${JOIN_CODE_ATTEMPTS} attempts`,
   })
 })
+
+/** Re-validates a room-init result that crossed the RPC boundary. */
+async function readInitResult(result: Promise<unknown>): Promise<RoomInitResult> {
+  const decoded = Schema.decodeUnknownResult(RoomInitResultSchema)(await result)
+  if (Result.isFailure(decoded)) {
+    throw new Error('the game room returned an invalid init result')
+  }
+  return decoded.success
+}

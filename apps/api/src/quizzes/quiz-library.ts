@@ -1,7 +1,8 @@
 import type { Quiz, QuizInput, QuizSummary } from '@openquiz/shared'
 import { DurableObject } from 'cloudflare:workers'
 import type { ApiEnv } from '../env'
-import { rpcError, rpcOk, type RpcResult } from '../services/rpc'
+import { rpcError, rpcOk } from '../services/rpc'
+import type { RpcResult } from '../services/rpc'
 
 /**
  * One `QuizLibrary` Durable Object per host. Its id comes from
@@ -12,24 +13,32 @@ import { rpcError, rpcOk, type RpcResult } from '../services/rpc'
  * Methods return `RpcResult` so typed error codes survive the RPC boundary.
  */
 export class QuizLibrary extends DurableObject<ApiEnv> {
-  async listQuizzes(): Promise<RpcResult<QuizSummary[]>> {
+  async listQuizzes(): Promise<RpcResult<Array<QuizSummary>>> {
     // Placeholder: worker D replaces this with a query over the quiz table.
     return rpcOk([])
   }
 
   createQuiz(_input: QuizInput): Promise<RpcResult<Quiz>> {
-    return Promise.resolve(rpcError('not_implemented', 'quiz creation belongs to the quiz storage worker'))
+    return Promise.resolve(
+      rpcError('not_implemented', 'quiz creation belongs to the quiz storage worker'),
+    )
   }
 
   getQuiz(_quizId: string): Promise<RpcResult<Quiz | null>> {
-    return Promise.resolve(rpcError('not_implemented', 'quiz reads belong to the quiz storage worker'))
+    return Promise.resolve(
+      rpcError('not_implemented', 'quiz reads belong to the quiz storage worker'),
+    )
   }
 
   updateQuiz(_quizId: string, _input: QuizInput): Promise<RpcResult<Quiz | null>> {
-    return Promise.resolve(rpcError('not_implemented', 'quiz updates belong to the quiz storage worker'))
+    return Promise.resolve(
+      rpcError('not_implemented', 'quiz updates belong to the quiz storage worker'),
+    )
   }
 
   deleteQuiz(_quizId: string): Promise<RpcResult<boolean>> {
-    return Promise.resolve(rpcError('not_implemented', 'quiz deletion belongs to the quiz storage worker'))
+    return Promise.resolve(
+      rpcError('not_implemented', 'quiz deletion belongs to the quiz storage worker'),
+    )
   }
 }

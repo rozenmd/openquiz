@@ -66,7 +66,7 @@ type PlayerRow = {
 export class GameRoom extends DurableObject<ApiEnv> {
   constructor(ctx: DurableObjectState, env: ApiEnv) {
     super(ctx, env)
-    ctx.blockConcurrencyWhile(() => {
+    void ctx.blockConcurrencyWhile(() => {
       ctx.storage.sql
         .exec(
           `CREATE TABLE IF NOT EXISTS room (
@@ -125,7 +125,9 @@ export class GameRoom extends DurableObject<ApiEnv> {
   /** Public status for `GET /games/:code`; `null` when the code is unused. */
   async getStatus(): Promise<GameStatus | null> {
     const room = this.readRoom()
-    if (room === null) return null
+    if (room === null) {
+      return null
+    }
 
     const playerCount = this.playerCount()
     const blocked = joinBlockedReason({
@@ -134,7 +136,7 @@ export class GameRoom extends DurableObject<ApiEnv> {
       maxPlayers: MAX_PLAYERS_PER_ROOM,
     })
 
-    return {
+    const status: GameStatus = {
       joinCode: room.joinCode,
       phase: room.phase,
       quizTitle: room.quiz.title,
@@ -142,8 +144,9 @@ export class GameRoom extends DurableObject<ApiEnv> {
       playerCount,
       maxPlayers: MAX_PLAYERS_PER_ROOM,
       canJoin: blocked === undefined,
-      ...(blocked === undefined ? {} : { joinBlockedReason: blocked }),
     }
+
+    return blocked === undefined ? status : { ...status, joinBlockedReason: blocked }
   }
 
   // -------------------------------------------------------------------------
@@ -222,7 +225,11 @@ export class GameRoom extends DurableObject<ApiEnv> {
           this.sendError(ws, 'unauthorized', 'this connection is not the host')
           return Promise.resolve()
         }
-        this.sendError(ws, 'not_implemented', `${message.type} is implemented by the game room engine`)
+        this.sendError(
+          ws,
+          'not_implemented',
+          `${message.type} is implemented by the game room engine`,
+        )
         return Promise.resolve()
       default: {
         const unreachable: never = message
@@ -298,7 +305,11 @@ export class GameRoom extends DurableObject<ApiEnv> {
       return
     }
     if (room.phase !== 'lobby') {
-      this.sendError(ws, 'not_implemented', 'non-lobby views are implemented by the game room engine')
+      this.sendError(
+        ws,
+        'not_implemented',
+        'non-lobby views are implemented by the game room engine',
+      )
       return
     }
     this.send(ws, room.joinCode, hostLobbyView(room, this.listPlayers(), Date.now()))
@@ -307,7 +318,9 @@ export class GameRoom extends DurableObject<ApiEnv> {
   /** Sends every connected socket its current lobby view. */
   private broadcastLobby(): void {
     const room = this.readRoom()
-    if (room === null) return
+    if (room === null) {
+      return
+    }
     const players = this.listPlayers()
     const serverTime = Date.now()
 
@@ -337,16 +350,20 @@ export class GameRoom extends DurableObject<ApiEnv> {
 
   private readRoom(): RoomSnapshot | null {
     const row = this.readRoomRow()
-    if (row === null) return null
+    if (row === null) {
+      return null
+    }
 
     const quiz = parseStoredQuiz(row.quiz)
     const phase = parseGamePhase(row.phase)
-    if (quiz === null || phase === null) return null
+    if (quiz === null || phase === null) {
+      return null
+    }
 
     return { joinCode: row.join_code, quiz, phase }
   }
 
-  private listPlayers(): PlayerRecord[] {
+  private listPlayers(): Array<PlayerRecord> {
     return this.ctx.storage.sql
       .exec<PlayerRow>(
         'SELECT id, token, nickname, nickname_key, score, joined_at FROM players ORDER BY joined_at, id',
@@ -363,7 +380,9 @@ export class GameRoom extends DurableObject<ApiEnv> {
   }
 
   private playerCount(): number {
-    const rows = this.ctx.storage.sql.exec<{ count: number }>('SELECT COUNT(*) AS count FROM players').toArray()
+    const rows = this.ctx.storage.sql
+      .exec<{ count: number }>('SELECT COUNT(*) AS count FROM players')
+      .toArray()
     return rows[0]?.count ?? 0
   }
 
@@ -393,9 +412,13 @@ export class GameRoom extends DurableObject<ApiEnv> {
 
   private async isHostRequest(request: Request): Promise<boolean> {
     const hostKey = readBearerToken(request.headers.get('authorization'))
-    if (hostKey === null) return false
+    if (hostKey === null) {
+      return false
+    }
     const row = this.readRoomRow()
-    if (row === null) return false
+    if (row === null) {
+      return false
+    }
     return (await hashHostKey(hostKey)) === row.host_key_hash
   }
 
@@ -405,10 +428,14 @@ export class GameRoom extends DurableObject<ApiEnv> {
 
   private readAttachment(ws: WebSocket): SocketAttachment {
     const value: unknown = ws.deserializeAttachment()
-    if (typeof value !== 'object' || value === null) return { role: 'anonymous' }
+    if (typeof value !== 'object' || value === null) {
+      return { role: 'anonymous' }
+    }
 
     const attachment = value as { role?: unknown; playerId?: unknown }
-    if (attachment.role === 'host') return { role: 'host' }
+    if (attachment.role === 'host') {
+      return { role: 'host' }
+    }
     if (attachment.role === 'player' && typeof attachment.playerId === 'string') {
       return { role: 'player', playerId: attachment.playerId }
     }
@@ -454,9 +481,13 @@ function parseGamePhase(value: string): GamePhase | null {
 }
 
 function readBearerToken(header: string | null): string | null {
-  if (header === null) return null
+  if (header === null) {
+    return null
+  }
   const [scheme, token] = header.split(' ')
-  if (scheme?.toLowerCase() !== 'bearer' || token === undefined || token.length === 0) return null
+  if (scheme?.toLowerCase() !== 'bearer' || token === undefined || token.length === 0) {
+    return null
+  }
   return token
 }
 

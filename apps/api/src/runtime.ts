@@ -2,7 +2,7 @@ import { Effect, Layer, ManagedRuntime } from 'effect'
 import type { ApiEnv } from './env'
 import { GameRoomsService } from './rooms/room-service'
 import { QuizLibraryService } from './quizzes/quiz-service'
-import { ApiServiceError } from './services/api-error'
+import type { ApiServiceError } from './services/api-error'
 import { EnvService } from './services/env'
 import { HealthService } from './services/health'
 
@@ -42,9 +42,8 @@ export async function runRoute<A>(
   return runtime.runPromise(
     effect.pipe(
       Effect.map((value): RouteOutcome<A> => ({ ok: true, value })),
-      Effect.catchTag(
-        'ApiServiceError',
-        (error): Effect.Effect<RouteOutcome<A>> => Effect.succeed({ ok: false, error }),
+      Effect.catchTag('ApiServiceError', (error): Effect.Effect<RouteOutcome<A>> =>
+        Effect.succeed({ ok: false, error }),
       ),
       Effect.provideService(EnvService, env),
     ),
