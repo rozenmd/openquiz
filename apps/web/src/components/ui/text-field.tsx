@@ -8,6 +8,7 @@ export type TextFieldProps = Omit<ComponentPropsWithoutRef<'input'>, 'id'> & {
   hint?: string
   id?: string
   compact?: boolean
+  textSize?: 'body' | 'code'
   inputClassName?: string
 }
 
@@ -20,6 +21,7 @@ export function TextField({
   className,
   inputClassName,
   compact = false,
+  textSize = 'body',
   name,
   'aria-describedby': externalDescription,
   'aria-invalid': invalid,
@@ -46,11 +48,13 @@ export function TextField({
         aria-invalid={error === undefined ? invalid : true}
         aria-describedby={describedBy}
         className={cn(
-          'min-h-12 w-full rounded-tile border bg-surface px-4 py-3 text-body text-ink',
+          'min-h-12 w-full rounded-tile border bg-surface px-4 py-3 text-ink',
+          textSize === 'code' ? 'text-code' : 'text-body',
           'placeholder:text-ink-muted disabled:bg-surface-2 disabled:text-ink-muted',
           error === undefined ? 'border-control' : 'border-danger focus:border-danger',
           compact &&
-            'md:pointer-fine:not-any-pointer-coarse:min-h-9 md:pointer-fine:not-any-pointer-coarse:py-1 md:pointer-fine:not-any-pointer-coarse:text-small',
+            'md:pointer-fine:not-any-pointer-coarse:min-h-9 md:pointer-fine:not-any-pointer-coarse:py-1',
+          compact && textSize === 'body' && 'md:pointer-fine:not-any-pointer-coarse:text-small',
           inputClassName,
         )}
       />
@@ -70,7 +74,10 @@ export function TextField({
   )
 }
 
-export type JoinCodeInputProps = Omit<TextFieldProps, 'value' | 'onChange' | 'label'> & {
+export type JoinCodeInputProps = Omit<
+  TextFieldProps,
+  'value' | 'onChange' | 'label' | 'textSize'
+> & {
   value: string
   onChange: (value: string) => void
   label?: string
@@ -94,10 +101,11 @@ export function JoinCodeInput({
       pattern="[0-9]{6}"
       {...props}
       name={name}
+      textSize="code"
       label={label}
       value={value}
       onChange={(event) => onChange(event.target.value.replaceAll(DIGITS_ONLY, '').slice(0, 6))}
-      inputClassName={cn('text-center font-mono text-code font-bold tabular-nums', inputClassName)}
+      inputClassName={cn('text-center font-mono font-bold tabular-nums', inputClassName)}
     />
   )
 }

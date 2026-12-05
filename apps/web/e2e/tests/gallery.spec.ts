@@ -97,6 +97,10 @@ test('keeps draft text until discard is confirmed', async ({ page }) => {
 test('accepts grouped codes and keeps inline errors attached to their fields', async ({ page }) => {
   const joinCode = page.getByRole('textbox', { name: 'Join code' })
   await expect(joinCode).toHaveAttribute('name', 'code')
+  const codeDisplay = page.locator('#screens').getByText('482', { exact: true })
+  const displaySize = await codeDisplay.evaluate((el) => getComputedStyle(el).fontSize)
+  await expect(joinCode).toHaveCSS('font-size', displaySize)
+  expect(Number.parseFloat(displaySize)).toBeGreaterThanOrEqual(40)
   await joinCode.fill('12ab34')
   await expect(joinCode).toHaveValue('1234')
   await joinCode.fill('482 913')
