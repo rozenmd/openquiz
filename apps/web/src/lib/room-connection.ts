@@ -59,7 +59,12 @@ export interface RoomConnectionOptions {
   /** Override for tests or for pointing at an API origin directly. */
   readonly socketUrl?: string
   readonly createSocket?: (url: string) => RoomSocket
-  /** Override for deterministic tests; defaults to `generatePlayerToken()`. */
+  /**
+   * Token used for the first join; defaults to `generatePlayerToken()`. A
+   * page that reloads can seed the saved token here and then send
+   * `player.rejoin` through `send()`. Once a player view arrives, the token in
+   * that view is authoritative for reconnects.
+   */
   readonly playerToken?: string
 }
 
@@ -111,14 +116,17 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
   const { joinCode, role } = options
   const createSocket = options.createSocket ?? createBrowserSocket
   const socketUrl = options.socketUrl ?? defaultSocketUrl(joinCode, role)
-  const playerToken = options.playerToken ?? generatePlayerToken()
+  // Token used to retry an unconfirmed join; the view's token (which can come
+  // from a manual `player.rejoin` with a saved token) is authoritative once a
+  // seat is confirmed.
+  const joinToken = options.playerToken ?? generatePlayerToken()
 
   const listeners = new Set<(event: RoomConnectionEvent) => void>()
   let socket: RoomSocket | null = null
   let status: RoomConnectionStatus = 'idle'
   let view: RoomView | null = null
   let requestedNickname: string | undefined
-  let hasSeat = false
+  let seatToken: string | undefined
   let reconnectAttempt = 0
   let closedByUser = false
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -140,8 +148,11 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
       return
     }
     view = message.view
+    // The room's view carries the token bound to the seat. Adopt it so a
+    // caller that rejoined through `send()` with a saved token keeps working
+    // across reconnects.
     if (message.view.role === 'player') {
-      hasSeat = true
+      seatToken = message.view.playerToken
     }
     emit({ type: 'view', view: message.view })
   }
@@ -181,12 +192,12 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
         send({ type: 'host.join' })
         return
       }
-      if (hasSeat) {
-        send({ type: 'player.rejoin', playerToken })
+      if (seatToken !== undefined) {
+        send({ type: 'player.rejoin', playerToken: seatToken })
         return
       }
       if (requestedNickname !== undefined) {
-        send({ type: 'player.join', nickname: requestedNickname, playerToken })
+        send({ type: 'player.join', nickname: requestedNickname, playerToken: joinToken })
       }
     })
 
@@ -253,7 +264,7 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
     },
     join(nickname) {
       requestedNickname = nickname
-      send({ type: 'player.join', nickname, playerToken })
+      send({ type: 'player.join', nickname, playerToken: joinToken })
     },
     send,
     subscribe(listener) {

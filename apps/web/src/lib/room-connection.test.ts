@@ -183,6 +183,34 @@ describe('createRoomConnection', () => {
     expect(sentMessages(second)).toEqual([{ type: 'player.rejoin', playerToken: PLAYER_TOKEN }])
   })
 
+  it('rejoins with the token from a manually restored seat after a drop', () => {
+    vi.useFakeTimers()
+    const harness = createHarness()
+    const connection = createPlayerConnection(harness.createSocket)
+    const savedToken = 's'.repeat(64)
+
+    connection.connect()
+    const first = lastSocket(harness.sockets)
+    first.serverOpen()
+
+    // A reloaded page persists the seat token and restores it through the
+    // public send() API rather than the generated join token.
+    expect(connection.send({ type: 'player.rejoin', playerToken: savedToken })).toBe(true)
+    first.serverMessage({
+      type: 'view',
+      joinCode: JOIN_CODE,
+      view: { ...playerLobby, playerToken: savedToken },
+    })
+    expect(connection.view).toEqual({ ...playerLobby, playerToken: savedToken })
+
+    first.serverClose()
+    vi.advanceTimersByTime(500)
+    const second = lastSocket(harness.sockets)
+    second.serverOpen()
+
+    expect(sentMessages(second)).toEqual([{ type: 'player.rejoin', playerToken: savedToken }])
+  })
+
   it('retries the join with the same token when the first view never arrived', () => {
     vi.useFakeTimers()
     const harness = createHarness()
