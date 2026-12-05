@@ -17,7 +17,7 @@ export function LibraryLink() {
   return (
     <Link
       to="/quizzes"
-      className="inline-flex min-h-12 items-center self-start text-body sm:min-h-9 sm:text-small font-semibold underline underline-offset-4"
+      className="inline-flex min-h-12 items-center self-start text-body md:pointer-fine:not-any-pointer-coarse:min-h-9 sm:text-small font-semibold underline underline-offset-4"
     >
       Your quizzes
     </Link>

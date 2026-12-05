@@ -137,7 +137,7 @@ export function QuestionFields({
                 <label
                   key={c.key}
                   className={cn(
-                    'flex min-h-12 min-w-12 cursor-pointer sm:min-h-9 items-center justify-center gap-2 rounded-tile border px-3 font-semibold',
+                    'flex min-h-12 min-w-12 cursor-pointer md:pointer-fine:not-any-pointer-coarse:min-h-9 items-center justify-center gap-2 rounded-tile border px-3 font-semibold',
                     i === q.correctChoiceIndex
                       ? 'border-success bg-success-soft text-success-ink'
                       : 'border-control',
@@ -150,7 +150,6 @@ export function QuestionFields({
                     value={i}
                     aria-invalid={answerError === undefined ? undefined : true}
                     aria-describedby={answerError === undefined ? undefined : `${answerId}-error`}
-
                     aria-label={`Choice ${letter} is correct`}
                     checked={i === q.correctChoiceIndex}
                     onChange={() => onChange({ ...q, correctChoiceIndex: i })}

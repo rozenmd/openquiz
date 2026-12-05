@@ -166,6 +166,74 @@ test('keeps input after a failed save and guards discarding it', async ({ page }
   await expect(page.getByRole('button', { name: 'New quiz' })).toBeVisible()
 })
 
+function clickSave(tab: Page) {
+  return tab.getByRole('button', { name: 'Save changes' }).click()
+}
+
+function expectSaved(tab: Page) {
+  return expect(tab.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible()
+}
+
+test('protects the stale tab’s draft until the host reloads or overwrites', async ({
+  page,
+  context,
+}, info) => {
+  test.slow()
+  await newQuiz(page)
+  // Both tabs use the same browser context (and therefore the same host cookie).
+  const other = await context.newPage()
+  await other.goto(page.url())
+  const title = other.getByLabel('Quiz title')
+  await expect(title).toBeEditable({ timeout: 20_000 })
+
+  await page.getByLabel('Quiz title').fill('Shapes')
+  await page.getByRole('button', { name: 'Add question' }).click()
+  await page.getByLabel('Question text').fill('Which shape has four equal sides?')
+  await page.getByRole('textbox', { name: 'Choice A' }).fill('Square')
+  await page.getByRole('textbox', { name: 'Choice B' }).fill('Triangle')
+  await page.getByRole('radio', { name: 'Choice A is correct' }).check()
+  await clickSave(page)
+  await expectSaved(page)
+
+  await title.fill('My draft')
+  await clickSave(other)
+  const conflict = other.getByRole('region', { name: 'Conflicting changes' })
+  const reload = conflict.getByRole('button', { name: 'Reload latest' })
+  const dialog = other.getByRole('dialog')
+  await expect(reload).toBeFocused()
+  await expect(title).toHaveValue('My draft')
+  await expect(other.getByRole('button', { name: /Question 2/ })).toHaveCount(0)
+  await capture(other, info, 'quiz-save-conflict')
+  await reload.press('Enter')
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await other.keyboard.press('Escape')
+  await expect(reload).toBeFocused()
+  await expect(title).toHaveValue('My draft')
+  await reload.click()
+  await dialog.getByRole('button', { name: 'Discard edits and reload' }).click()
+  await expectSaved(other)
+  await expect(title).toHaveValue('Shapes')
+  await expect(other.getByRole('button', { name: /Question 2.*four equal sides/ })).toBeVisible()
+
+  // A second save in the original tab uses its returned revision, not the first load's.
+  await page.getByLabel('Quiz title').fill('Newer title')
+  await clickSave(page)
+  await expectSaved(page)
+  await title.fill('My shapes')
+  await clickSave(other)
+  await expect(conflict).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Quiz title')).toHaveValue('Newer title')
+  await expect(title).toHaveValue('My shapes')
+  await conflict.getByRole('button', { name: 'Overwrite with mine' }).click()
+  await dialog.getByRole('button', { name: 'Overwrite with mine' }).click()
+  await expectSaved(other)
+  await expect(conflict).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByLabel('Quiz title')).toHaveValue('My shapes')
+  await expect(page.getByRole('button', { name: /Question 2.*four equal sides/ })).toBeVisible()
+})
+
 test('shows a missing quiz without presenting an empty editor', async ({ page }) => {
   const response = await page.goto('/quizzes/missing-quiz')
   expect(response?.status()).toBe(404)

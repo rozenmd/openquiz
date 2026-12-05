@@ -5,11 +5,9 @@ export type Resolution = 'reload' | 'overwrite'
 
 export function Conflict({
   busy,
-  dirty,
   onResolve,
 }: {
   busy: boolean
-  dirty: boolean
   onResolve: (decision: Resolution) => Promise<void>
 }) {
   const [decision, setDecision] = useState<Resolution | null>(null)
@@ -17,16 +15,22 @@ export function Conflict({
   return (
     <section className="grid gap-3" aria-label="Conflicting changes">
       <StatusMessage tone="error" announcement="polite">
-        This quiz changed elsewhere. Your edits haven’t been saved.
+        This quiz changed elsewhere. Your draft is still here.
       </StatusMessage>
       <div className="flex flex-wrap gap-2">
-        <Button compact variant="secondary" disabled={busy} onClick={() => setDecision('reload')}>
+        <Button
+          id="reload-latest"
+          compact
+          variant="secondary"
+          disabled={busy}
+          onClick={() => setDecision('reload')}
+        >
           Reload latest
         </Button>
         <Button
           compact
           variant="secondary"
-          disabled={busy || !dirty}
+          disabled={busy}
           onClick={() => setDecision('overwrite')}
         >
           Overwrite with mine

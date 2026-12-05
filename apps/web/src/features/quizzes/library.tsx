@@ -118,7 +118,7 @@ export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }
                   <h2 className="max-w-[56ch] text-heading font-semibold text-balance wrap-anywhere">
                     <Link
                       disabled={pending !== null}
-                      className="inline-flex min-h-12 items-center underline decoration-ink/40 underline-offset-4 hover:decoration-ink sm:min-h-9"
+                      className="inline-flex min-h-12 items-center underline decoration-ink/40 underline-offset-4 hover:decoration-ink md:pointer-fine:not-any-pointer-coarse:min-h-9"
                       to="/quizzes/$quizId"
                       id={`edit-${quiz.id}`}
                       params={{ quizId: quiz.id }}

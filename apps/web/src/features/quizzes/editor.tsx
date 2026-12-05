@@ -7,6 +7,7 @@ import type { Quiz } from '@openquiz/shared'
 import { useBlocker, useHydrated } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import { Button, ConfirmDialog, ScreenHeader, StatusMessage, TextField } from '../../components/ui'
+import type { StatusTone } from '../../components/ui'
 import { blankQuestion, fromQuiz, moveQuestion, starterQuiz, validateDraft } from './draft'
 import type { FieldErrors } from './draft'
 import { reloadDraft, saveDraft } from './actions'
@@ -17,6 +18,19 @@ import { LibraryLink, QuizScreen, RemoveField } from './screens'
 
 const noErrors: FieldErrors = new Map()
 
+type Operation = 'save' | Resolution | null
+type SaveStatus = { label: string; tone: StatusTone }
+
+function editorStatus(operation: Operation, conflict: boolean, dirty: boolean): SaveStatus {
+  if (operation !== null) {
+    return { label: operation === 'reload' ? 'Reloading…' : 'Saving…', tone: 'loading' }
+  }
+  if (conflict) {
+    return { label: 'Out of date', tone: 'neutral' }
+  }
+  return dirty ? { label: 'Unsaved changes', tone: 'neutral' } : { label: 'Saved', tone: 'success' }
+}
+
 export function QuizEditor({ quiz }: { quiz: Quiz }) {
   const hydrated = useHydrated()
   const [saved, setSaved] = useState(() => fromQuiz(quiz))
@@ -25,7 +39,7 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
   const [attempted, setAttempted] = useState(false)
   const [revision, setRevision] = useState(quiz.updatedAt)
   const [conflict, setConflict] = useState(false)
-  const [operation, setOperation] = useState<'save' | Resolution | null>(null)
+  const [operation, setOperation] = useState<Operation>(null)
   const busy = operation !== null
   const [failure, setFailure] = useState('')
   const pending = useRef<ReturnType<typeof saveDraft> | null>(null)
@@ -40,19 +54,18 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
       // A sent PUT cannot be discarded. Hold this navigation until its result is
       // known: leave after success, or ask about the still-local draft on failure.
       const inFlight = pending.current
-      return inFlight === null || (await inFlight).kind !== 'synced'
+      if (inFlight !== null && (await inFlight).kind === 'synced') {
+        return false
+      }
+      return dirty
     },
-    disabled: !dirty,
-    enableBeforeUnload: dirty,
+    disabled: !dirty && !busy,
+    enableBeforeUnload: dirty || busy,
     withResolver: true,
   })
 
   async function sync(action: 'save' | Resolution) {
-    if (
-      pending.current !== null ||
-      (action !== 'reload' && !dirty) ||
-      (action === 'save' ? conflict : !conflict)
-    ) {
+    if (pending.current !== null || (action === 'save' ? !dirty || conflict : !conflict)) {
       return
     }
     setOperation(action)
@@ -68,6 +81,7 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
     switch (result.kind) {
       case 'conflict':
         setConflict(true)
+        focusField('reload-latest')
         break
       case 'failed':
         setFailure(result.message)
@@ -93,13 +107,15 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
         setSaved(next)
         setDraft(next)
         setAttempted(false)
+        if (action !== 'save') {
+          focusField('title')
+        }
         break
       }
     }
   }
 
-  const status =
-    operation === 'reload' ? 'Reloading…' : busy ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'
+  const status = editorStatus(operation, conflict, dirty)
   return (
     <QuizScreen>
       <LibraryLink />
@@ -107,9 +123,9 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
         title="Edit quiz"
         actions={
           <div className="flex flex-wrap items-center gap-3">
-            <p role="status" className="text-body font-medium text-ink-muted sm:text-small">
-              {status}
-            </p>
+            <StatusMessage tone={status.tone} announcement="polite">
+              {status.label}
+            </StatusMessage>
             <Button
               compact
               pending={operation === 'save'}
@@ -123,8 +139,8 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
           </div>
         }
       />
-      {conflict ? <Conflict busy={busy} dirty={dirty} onResolve={sync} /> : null}
-      {failure ? (
+      {conflict ? <Conflict busy={busy} onResolve={sync} /> : null}
+      {failure && (dirty || conflict) ? (
         <StatusMessage tone="error" announcement="polite">
           {failure}
         </StatusMessage>
@@ -195,7 +211,7 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
                       aria-expanded={open}
                       aria-controls={fieldsId}
                       onClick={() => setExpanded(open ? undefined : q.key)}
-                      className="flex min-h-12 w-full sm:min-h-9 items-center justify-between gap-4 text-left"
+                      className="flex min-h-12 w-full md:pointer-fine:not-any-pointer-coarse:min-h-9 items-center justify-between gap-4 text-left"
                     >
                       <span className="grid min-w-0 gap-1">
                         <span className="text-heading font-semibold">Question {index + 1}</span>
