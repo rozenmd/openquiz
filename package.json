@@ -12,6 +12,8 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter @openquiz/web test:e2e",
+    "test:e2e:install": "pnpm --filter @openquiz/web exec playwright install chromium",
     "lint": "vp check --deny-warnings",
     "lint:fix": "vp check --fix",
     "format": "vp fmt --write .",
