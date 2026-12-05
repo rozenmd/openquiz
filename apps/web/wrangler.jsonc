@@ -3,11 +3,25 @@
   "name": "openquiz-web",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
-  "main": "@tanstack/react-start/server-entry",
+  // The custom entry wraps TanStack Start's handler so a same-origin room
+  // WebSocket can be proxied to the API Worker.
+  "main": "src/worker-entry.ts",
   "services": [
     {
       "binding": "API",
       "service": "openquiz-api",
     },
   ],
+
+  // Worker Previews do not inherit top-level bindings. A Preview service
+  // binding always calls a deployed Worker, never another Worker's Preview, so
+  // Preview builds point the web app at the deployed API for now.
+  "previews": {
+    "services": [
+      {
+        "binding": "API",
+        "service": "openquiz-api",
+      },
+    ],
+  },
 }
