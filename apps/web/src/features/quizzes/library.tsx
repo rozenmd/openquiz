@@ -1,0 +1,152 @@
+import { MAX_QUESTIONS_PER_QUIZ, MIN_QUESTIONS_PER_QUIZ } from '@openquiz/shared'
+import type { QuizSummary } from '@openquiz/shared'
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { useState } from 'react'
+import { Button, EmptyState, Panel, ScreenHeader, StatusMessage } from '../../components/ui'
+import { createGame, createQuiz, deleteQuiz } from '../../server/openquiz'
+import { starterQuiz } from './draft'
+import { Confirm, QuizScreen } from './screens'
+
+const dateFormat = new Intl.DateTimeFormat('en', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'UTC',
+})
+type Pending = { type: 'create' } | { type: 'start' | 'delete'; id: string }
+
+export function QuizLibrary({ quizzes }: { quizzes: ReadonlyArray<QuizSummary> }) {
+  const navigate = useNavigate()
+  const router = useRouter()
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [error, setError] = useState('')
+  const [deleting, setDeleting] = useState<QuizSummary | null>(null)
+
+  async function run(action: Pending) {
+    if (pending !== null) return
+    setPending(action)
+    setError('')
+    try {
+      switch (action.type) {
+        case 'create': {
+          const result = await createQuiz({ data: starterQuiz })
+          if (!result.ok) {
+            setError(`Could not create quiz: ${result.message}`)
+            break
+          }
+          await navigate({ to: '/quizzes/$quizId', params: { quizId: result.value.quiz.id } })
+          break
+        }
+        case 'start': {
+          const result = await createGame({ data: action.id })
+          if (!result.ok) {
+            setError(`Could not start game: ${result.message}`)
+            break
+          }
+          await navigate({ to: '/host/$code', params: { code: result.value.game.joinCode } })
+          break
+        }
+        case 'delete': {
+          const result = await deleteQuiz({ data: action.id })
+          if (!result.ok) {
+            setError(`Could not delete quiz: ${result.message}`)
+            break
+          }
+          await router.invalidate()
+          break
+        }
+      }
+    } catch {
+      setError('Could not reach the server. Try again.')
+    } finally {
+      setPending(null)
+    }
+  }
+
+  const createButton = (
+    <Button disabled={pending !== null} onClick={() => void run({ type: 'create' })}>
+      {pending?.type === 'create' ? 'Creating…' : 'New quiz'}
+    </Button>
+  )
+  return (
+    <QuizScreen>
+      <ScreenHeader
+        title="Your quizzes"
+        actions={quizzes.length === 0 ? undefined : createButton}
+      />
+      {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
+      {quizzes.length === 0 ? (
+        <EmptyState label="No quizzes yet" action={createButton} />
+      ) : (
+        <ul className="grid gap-4" aria-label="Quizzes">
+          {quizzes.map((quiz) => (
+            <li key={quiz.id}>
+              <Panel>
+                <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                  <div className="min-w-0">
+                    <h2 className="text-heading font-bold wrap-anywhere">
+                      <Link
+                        className="inline-flex min-h-11 items-center hover:underline"
+                        to="/quizzes/$quizId"
+                        params={{ quizId: quiz.id }}
+                      >
+                        {quiz.title}
+                      </Link>
+                    </h2>
+                    <p className="flex flex-wrap gap-x-2 text-small text-ink-muted">
+                      <span>
+                        {quiz.questionCount} {quiz.questionCount === 1 ? 'question' : 'questions'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        Updated{' '}
+                        <time dateTime={new Date(quiz.updatedAt).toISOString()}>
+                          {dateFormat.format(quiz.updatedAt)} UTC
+                        </time>
+                      </span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    <Button
+                      variant="secondary"
+                      disabled={
+                        pending !== null ||
+                        quiz.questionCount < MIN_QUESTIONS_PER_QUIZ ||
+                        quiz.questionCount > MAX_QUESTIONS_PER_QUIZ
+                      }
+                      onClick={() => void run({ type: 'start', id: quiz.id })}
+                    >
+                      {pending?.type === 'start' && pending.id === quiz.id
+                        ? 'Starting…'
+                        : 'Start game'}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      disabled={pending !== null}
+                      onClick={() => setDeleting(quiz)}
+                    >
+                      {pending?.type === 'delete' && pending.id === quiz.id
+                        ? 'Deleting…'
+                        : 'Delete'}
+                    </Button>
+                  </div>
+                </div>
+              </Panel>
+            </li>
+          ))}
+        </ul>
+      )}
+      {deleting === null ? null : (
+        <Confirm
+          title={`Delete “${deleting.title}”?`}
+          cancelLabel="Cancel"
+          confirmLabel="Delete quiz"
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            setDeleting(null)
+            void run({ type: 'delete', id: deleting.id })
+          }}
+        />
+      )}
+    </QuizScreen>
+  )
+}
