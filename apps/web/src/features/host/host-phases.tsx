@@ -110,7 +110,13 @@ export function PhaseHeader({ view, controls }: { view: HostView; controls: Host
           )}
         </div>
       </div>
-      <h1 className="max-w-[35ch] text-display font-semibold tracking-tight text-balance break-words">
+      <h1
+        className={
+          view.phase === 'question' || view.phase === 'reveal'
+            ? 'max-w-[48ch] text-display font-semibold tracking-tight text-balance wrap-anywhere md:text-[clamp(2.25rem,3.5vw,3rem)]'
+            : 'max-w-[35ch] text-display font-semibold tracking-tight text-balance wrap-anywhere'
+        }
+      >
         {title}
       </h1>
     </header>
@@ -181,7 +187,7 @@ export function Round({ view }: { view: HostQuestionView | HostRevealView }) {
         }
       : {}
   return (
-    <>
+    <section aria-label="Round answers" className="grid min-w-0 gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="text-heading font-semibold tabular-nums md:text-title">
           {view.answeredCount} of {view.playerCount} answered
@@ -193,7 +199,7 @@ export function Round({ view }: { view: HostQuestionView | HostRevealView }) {
         ) : null}
       </div>
       <AnswerTiles layout="host" choices={choices} {...reveal} />
-    </>
+    </section>
   )
 }
 

@@ -34,6 +34,9 @@ test('host follows authoritative views from an empty lobby to final scores', asy
   await expect(page.getByRole('timer')).toBeVisible()
   await expect(page.getByText('3 of 6 answered')).toBeVisible()
   await expect(page.getByText('Correct answer')).toHaveCount(0)
+  if (testInfo.project.name === 'desktop') {
+    await expect(tiles.last()).toBeInViewport({ ratio: 1 })
+  }
   await capture(page, testInfo, 'host-question')
   await page.getByRole('button', { name: 'Reveal answer' }).click()
   expect(await page.evaluate(() => window.hostFixture.fake.sent.at(-1))).toEqual({
@@ -45,6 +48,9 @@ test('host follows authoritative views from an empty lobby to final scores', asy
   await expect(tiles.nth(1)).toContainText('3 answers')
   await expect(tiles.nth(1)).toContainText('Correct answer')
   await expect(tiles.last()).toContainText('0 answers')
+  if (testInfo.project.name === 'desktop') {
+    await expect(tiles.last()).toBeInViewport({ ratio: 1 })
+  }
   await capture(page, testInfo, 'host-reveal')
 
   await page.getByRole('button', { name: 'Next', exact: true }).click()
@@ -119,8 +125,21 @@ test('counts down from the server clock, not the browser clock or a full new rou
   await expect(timer).toContainText('12 seconds')
   await page.clock.fastForward(8000)
   await expect(timer).toContainText('4 seconds')
-  // A progress broadcast for this deadline must not restart the timer.
-  await page.evaluate(() => window.hostFixture.show('question'))
+  // Late joins change the live denominator without restarting the deadline.
+  await page.evaluate(() => {
+    const { fake } = window.hostFixture
+    if (fake.view?.role === 'host' && fake.view.phase === 'question') {
+      fake.serverView({ ...fake.view, playerCount: 7 })
+    }
+  })
+  await expect(page.getByText('3 of 7 answered')).toBeVisible()
+  await page.evaluate(() => {
+    const { fake } = window.hostFixture
+    if (fake.view?.role === 'host' && fake.view.phase === 'question') {
+      fake.serverView({ ...fake.view, answeredCount: 4 })
+    }
+  })
+  await expect(page.getByText('4 of 7 answered')).toBeVisible()
   await page.clock.fastForward(4500)
   await expect(page.getByRole('status').filter({ hasText: 'Time’s up' })).toBeVisible()
   expect(await sent(page)).toEqual([])
