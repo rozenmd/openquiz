@@ -97,3 +97,19 @@ export const playerViews = {
 } satisfies Record<string, PlayerView>
 
 export type PlayerViewScene = keyof typeof playerViews
+
+const lateStandings = {
+  score: 0,
+  rank: 3,
+  leaderboard: [
+    { playerId: 'p1', nickname: 'Cleo', score: 1740, rank: 1 },
+    { playerId: 'p3', nickname: 'Jules', score: 510, rank: 2 },
+    { ...self, score: 0, rank: 3 },
+  ],
+}
+
+export const lateJoinViews = {
+  lateQuestion: { ...live, score: 0, endsAt: common.serverTime + 15_000 },
+  lateReveal: { ...playerViews.noAnswer, ...lateStandings },
+  lateLeaderboard: { ...playerViews.leaderboard, ...lateStandings },
+} satisfies Record<string, PlayerView>
