@@ -36,7 +36,10 @@ test('host follows authoritative views from an empty lobby to final scores', asy
   await expect(page.getByText('Correct answer')).toHaveCount(0)
   await capture(page, testInfo, 'host-question')
   await page.getByRole('button', { name: 'Reveal answer' }).click()
-  expect(await sent(page)).toEqual(['host.start', 'host.advance'])
+  expect(await page.evaluate(() => window.hostFixture.fake.sent.at(-1))).toEqual({
+    type: 'host.advance',
+    expected: { phase: 'question', questionIndex: 0 },
+  })
   await page.evaluate(() => window.hostFixture.show('reveal'))
   await expect(tiles.nth(1)).toContainText('Saturn')
   await expect(tiles.nth(1)).toContainText('3 answers')
@@ -168,4 +171,13 @@ test('read and operate every phase in a narrow or enlarged view', async ({ page 
     await expect(primary).not.toBeVisible()
   }
   expect(await sent(page)).toEqual(['host.start', 'host.advance', 'host.advance', 'host.advance'])
+})
+
+test('a silently ignored advance does not leave the same round locked', async ({ page }) => {
+  await page.goto(`${fixture}?state=reveal`)
+  const next = page.getByRole('button', { name: 'Next', exact: true })
+  await next.click()
+  await expect(page.getByRole('button', { name: 'Advancing…' })).toBeDisabled()
+  await expect(next).toBeEnabled()
+  expect(await sent(page)).toEqual(['host.advance'])
 })

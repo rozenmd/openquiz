@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import type { ErrorCode, HostView } from '@openquiz/shared'
+import type { HostView } from '@openquiz/shared'
 import { HostRoom } from '../host-room'
 import { hostView, joinCode } from './views'
 import { createFakeRoomConnection } from '../../../lib/room-connection-fake'
@@ -9,10 +9,6 @@ import '../../../styles/app.css'
 // is imported by the router, the production client or the Worker entry.
 const params = new URLSearchParams(location.search)
 const fake = createFakeRoomConnection({ role: 'host', joinCode })
-function terminate(code: ErrorCode, message: string) {
-  fake.fail(code, message)
-  fake.disconnect()
-}
 function show(phase: HostView['phase'], number = 1) {
   fake.serverView(hostView(phase, number))
 }
@@ -24,13 +20,13 @@ function initialFrame() {
       fake.serverView({ ...hostView('lobby'), players: [] })
       return
     case 'missing':
-      terminate('game_not_found', 'No game with that join code.')
+      fake.terminate('game_not_found', 'No game with that join code.')
       return
     case 'forbidden':
-      terminate('forbidden', 'Open this room in the browser that started the game.')
+      fake.terminate('forbidden', 'Open this room in the browser that started the game.')
       return
     case 'ended':
-      terminate('game_finished', 'This room is no longer available.')
+      fake.terminate('game_finished', 'This room is no longer available.')
       return
     case 'question':
       show('question')
@@ -62,7 +58,7 @@ function initialFrame() {
 
 // Script views explicitly in the browser test, exactly as the room would:
 // command delivery, progress broadcasts and server acknowledgement are independent.
-const driver = { fake, show, terminate }
+const driver = { fake, show }
 declare global {
   interface Window {
     hostFixture: typeof driver

@@ -2,6 +2,7 @@ import type { ClientMessage } from '@openquiz/shared'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/ui'
 import type { RoomConnection } from '../../lib/room-connection'
+import type { RoomConnectionSnapshot } from '../../lib/use-room-connection'
 
 type Command = Extract<ClientMessage['type'], 'host.start' | 'host.advance' | 'host.end'>
 
@@ -10,7 +11,12 @@ type Request =
   | { state: 'rejected'; message: string; phaseKey: string }
 
 /** A roster/count update is not an acknowledgement. Wait for a phase change or a rejection. */
-export function useHostControls(phaseKey: string, ready: boolean, connection: RoomConnection) {
+export function useHostControls(
+  phaseKey: string,
+  ready: boolean,
+  connection: RoomConnection,
+  send: RoomConnectionSnapshot['send'],
+) {
   const [request, setRequest] = useState<Request | null>(null)
   if (request !== null && (!ready || request.phaseKey !== phaseKey)) {
     setRequest(null)
@@ -30,6 +36,19 @@ export function useHostControls(phaseKey: string, ready: boolean, connection: Ro
       }),
     [connection],
   )
+
+  // An advance for an expired phase may be ignored without an error. Let the
+  // host retry against the latest view; the hook binds each advance to it.
+  useEffect(() => {
+    if (request?.state !== 'pending' || request.command !== 'host.advance') {
+      return
+    }
+    const timer = window.setTimeout(
+      () => setRequest((current) => (current === request ? null : current)),
+      2500,
+    )
+    return () => window.clearTimeout(timer)
+  }, [request])
 
   // A local room can acknowledge Next between the two clicks of a double-click.
   // Keep a short interlock across phases so that second click can't advance again.
@@ -59,7 +78,7 @@ export function useHostControls(phaseKey: string, ready: boolean, connection: Ro
       locked.current = true
       setCooldown(true)
       setRequest({ state: 'pending', phaseKey, command })
-      if (!connection.send({ type: command })) {
+      if (!send({ type: command })) {
         setRequest(null)
       }
     },
