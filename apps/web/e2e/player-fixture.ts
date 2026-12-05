@@ -107,7 +107,11 @@ function createConnection(options: RoomConnectionOptions) {
             fake.disconnect()
           } else {
             const { code, message } = errors[scene]
-            fake.fail(code, message)
+            if (code === 'room_full' || code === 'player_unknown') {
+              fake.terminate(code, message)
+            } else {
+              fake.fail(code, message)
+            }
           }
         }, 0)
       }
@@ -123,6 +127,9 @@ const controls = {
   },
   fail(code: ErrorCode, message: string) {
     current().fail(code, message)
+  },
+  terminate(code: ErrorCode, message: string) {
+    current().terminate(code, message)
   },
   refuseNextSend() {
     const fake = current()

@@ -155,7 +155,7 @@ test('restored seat rejoins with its saved token; unknown seat can join afresh',
   await expect.poll(() => sent(page)).toEqual([{ type: 'player.rejoin', playerToken: saved }])
   expect(await page.evaluate(() => window.playerFixture.token())).toBe(saved)
   await page.evaluate(() =>
-    window.playerFixture.fail('player_unknown', 'That seat no longer exists.'),
+    window.playerFixture.terminate('player_unknown', 'That seat no longer exists.'),
   )
   await expect(
     page.getByText('Your saved place is no longer available. Choose a nickname.'),
@@ -401,4 +401,16 @@ test('a player can leave a finished game even if its connection drops', async ({
   await expect(page.getByText('Reconnecting…', { exact: true })).toBeVisible()
   await press(leave, info.project.name === 'phone')
   await expect(heading(page, 'Join a game')).toBeVisible()
+})
+
+test('an expired room replaces the last view without retrying the connection', async ({ page }) => {
+  await page.goto(fixtureUrl + 'question')
+  await expect(option(page, 'Mercury')).toBeEnabled()
+  await page.evaluate(() =>
+    window.playerFixture.terminate('game_not_found', 'This room has expired'),
+  )
+  await expect(page.getByText('No game with that code.')).toBeVisible()
+  await expect(option(page, 'Mercury')).toHaveCount(0)
+  await expect(page.getByText('Reconnecting…', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Use another code' })).toHaveAttribute('href', '/')
 })

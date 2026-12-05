@@ -68,5 +68,5 @@ export function blockedReason(game: GameStatus, token: string | null): string | 
   }
   const reason = game.joinBlockedReason ?? joinBlockedReason(game)
   // The current question, reveal or leaderboard is also a valid first view.
-  return reason === 'game_finished' || reason === 'room_full' ? joinProblem(reason) : undefined
+  return reason === undefined ? undefined : joinProblem(reason)
 }

@@ -4,7 +4,7 @@ import type {
   PlayerLeaderboardView,
   PlayerRevealView,
 } from '@openquiz/shared'
-import { ScreenHeader } from '../../components/ui'
+import { ScreenHeader, StatusMessage } from '../../components/ui'
 
 const numberFormat = new Intl.NumberFormat('en-US')
 
@@ -42,12 +42,17 @@ export function RevealScreen({ view }: { view: PlayerRevealView }) {
         title={title}
         eyebrow={`Question ${view.question.number} of ${view.questionCount}`}
       />
-      <p className="flex flex-wrap items-baseline gap-2">
-        <strong className="text-display tabular-nums">
-          +{numberFormat.format(view.pointsAwarded)}
-        </strong>{' '}
-        points
-      </p>
+      {/* The persistent phase announcement already speaks the result and points. */}
+      <div aria-hidden="true">
+        <StatusMessage
+          tone={view.chosenChoiceIndex === null ? 'neutral' : view.wasCorrect ? 'success' : 'error'}
+        >
+          <strong className="font-mono font-semibold tabular-nums">
+            +{numberFormat.format(view.pointsAwarded)}
+          </strong>{' '}
+          points
+        </StatusMessage>
+      </div>
       {answer === undefined ? null : (
         <p className="max-w-[48ch] text-pretty break-words">
           <span className="text-ink-muted">Correct answer: </span>

@@ -49,11 +49,6 @@ export function PlayerRoom({ game, createConnection = createRoomConnection }: Pl
   )
 }
 
-// Compatible with both versions of the independently integrated room client.
-function isTerminal(status: string) {
-  return status === 'terminal'
-}
-
 function PlayerSeat({
   game,
   createConnection,
@@ -78,6 +73,8 @@ function PlayerSeat({
             connection.send({ type: 'player.rejoin', playerToken: seat.savedToken })
           } else if (event.status === 'open' && connection.view === null) {
             setRecovery((state) => (state.waiting ? { ...state, waiting: false } : state))
+          } else if (event.status === 'terminal') {
+            rememberSeat(joinCode, null)
           } else if (event.status === 'reconnecting' || event.status === 'closed') {
             setRecovery((state) => ({ ...state, waiting: true }))
           }
@@ -106,7 +103,7 @@ function PlayerSeat({
   const room = useRoomConnection({ joinCode, role: 'player', connection })
   const view = room.view?.role === 'player' ? room.view : null
   const code = room.error?.code
-  const terminal = isTerminal(room.status)
+  const terminal = room.status === 'terminal'
   const blocked = code === 'room_full'
   if (
     code !== undefined &&
