@@ -4,12 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite dev --port 3000",
-    "build": "vite build",
-    "deploy": "vite build && wrangler deploy",
+    "dev": "vp dev --port 3000",
+    "build": "vp build",
+    "deploy": "vp build && wrangler deploy",
     "cf-typegen": "wrangler types --include-runtime=false",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vp test run"
   },
   "dependencies": {
     "@openquiz/shared": "workspace:*",
@@ -27,8 +27,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1",
-    "vitest": "^5.1.2",
+    "vite": "catalog:",
     "wrangler": "^4.171.0"
   }
 }

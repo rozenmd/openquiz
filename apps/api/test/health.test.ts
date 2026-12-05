@@ -1,6 +1,6 @@
 import { HealthResponseSchema } from '@openquiz/shared'
 import { Effect, Layer, ManagedRuntime, Result, Schema } from 'effect'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vite-plus/test'
 import { createApp } from '../src/app'
 import { appRuntime } from '../src/runtime'
 import { HealthCheckError, HealthService } from '../src/services/health'

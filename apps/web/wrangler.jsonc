@@ -7,7 +7,7 @@
   "services": [
     {
       "binding": "API",
-      "service": "openquiz-api"
-    }
-  ]
+      "service": "openquiz-api",
+    },
+  ],
 }

@@ -16,11 +16,14 @@ packages/shared     Effect Schema contracts shared by the apps
 
 Run from the repository root:
 
-- `pnpm dev` — web on :3000 and API on :8787 together
-- `pnpm build` — `vite build` for web, `wrangler deploy --dry-run` for API
+- `pnpm dev` — web on :3000 and API on :8787 together (`vp dev` runs the web app)
+- `pnpm build` — `vp build` for web, `wrangler deploy --dry-run` for API
 - `pnpm typecheck` — `tsc --noEmit` in every package
-- `pnpm test` — Vitest in every package
-- `pnpm lint` — Biome check; `pnpm lint:fix` applies safe fixes
+- `pnpm test` — `vp test` (Vitest) in every package
+- `pnpm lint` — `vp check`: Oxlint lint plus Oxfmt format check; fails on lint errors or
+  unformatted files
+- `pnpm lint:fix` — `vp check --fix`: applies formatting and safe lint fixes
+- `pnpm format` — `vp fmt --write .`; `pnpm format:check` checks without writing
 - `pnpm --filter @openquiz/web cf-typegen` — regenerate the web Worker `Env` types after
   changing `apps/web/wrangler.jsonc`
 
@@ -30,6 +33,19 @@ There is intentionally no `preview` script in `apps/web`: the built Worker reach
 through the `API` service binding, and the Vite preview server and `wrangler dev` use different
 local Worker registries. Use `pnpm dev` for end-to-end checks; `pnpm build` validates that both
 workers bundle. Wire up preview with a shared registry if a built-app preview is needed later.
+
+## Tooling
+
+Vite+ (`vite-plus`) is the repository's toolchain and is a root devDependency. Root scripts call
+`vp` through pnpm, so neither contributors nor CI need a global install or a setup action. Lint
+and format configuration lives in the root `vite.config.ts` (`lint` and `fmt` blocks); package
+`vite.config.ts` files keep the Vite plugin configuration and `vitest.config.ts` files keep the
+test includes. Tests import from `vite-plus/test`, not from `vitest`, so every package shares the
+Vitest copy bundled with Vite+.
+
+The generated `apps/web/src/routeTree.gen.ts` and `apps/web/worker-configuration.d.ts` are
+excluded from linting and formatting; regenerate them with `pnpm dev`/`pnpm build` or
+`cf-typegen` instead of editing them.
 
 ## Architecture direction
 
@@ -74,7 +90,7 @@ call it from the route's `loader`. Decode API responses with the shared schema i
 
 ### Tests
 
-Each package has at least one Vitest test. API tests call the Hono app directly
+Each package has at least one `vite-plus/test` test. API tests call the Hono app directly
 (`app.request('/health')`), including a test with a failing layer for typed-error mapping. The
 API has no bindings yet, so it uses plain Vitest; switch it to the Cloudflare Workers Vitest
 pool when Durable Objects arrive.
