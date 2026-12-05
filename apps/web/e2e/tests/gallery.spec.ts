@@ -52,6 +52,17 @@ test('reveals answers to the player and shows shared ranks to the host', async (
   await capture(page, testInfo, 'gallery')
 })
 
+test('restores the prefilled nickname when edits are discarded before saving', async ({ page }) => {
+  const nickname = page.getByRole('textbox', { name: 'Nickname' })
+  await expect(nickname).toHaveValue('Ada')
+  await nickname.fill('Mira')
+  await page.getByRole('button', { name: 'Discard changes' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Discard nickname changes?' })
+  await dialog.getByRole('button', { name: 'Discard changes' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(nickname).toHaveValue('Ada')
+})
+
 test('keeps draft text until discard is confirmed', async ({ page }) => {
   const nickname = page.getByRole('textbox', { name: 'Nickname' })
   await nickname.fill('Mira')

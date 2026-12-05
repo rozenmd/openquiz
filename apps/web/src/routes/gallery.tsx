@@ -27,6 +27,7 @@ export const Route = createFileRoute('/gallery')({
   component: Gallery,
 })
 
+const INITIAL_NICKNAME = 'Ada'
 const CHOICES: ReadonlyArray<AnswerChoice> = [
   { id: 'a', label: 'Option A' },
   { id: 'b', label: 'Option B' },
@@ -76,8 +77,8 @@ function EditorSample({
   showCounts: boolean
   setShowCounts: (value: boolean) => void
 }) {
-  const [nickname, setNickname] = useState('Ada')
-  const [saved, setSaved] = useState('')
+  const [nickname, setNickname] = useState(INITIAL_NICKNAME)
+  const [saved, setSaved] = useState(INITIAL_NICKNAME)
   const [notice, setNotice] = useState('')
   const [invalid, setInvalid] = useState(false)
   const [confirming, setConfirming] = useState(false)
