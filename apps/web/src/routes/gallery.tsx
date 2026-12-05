@@ -250,7 +250,7 @@ function Gallery() {
         <div className="grid gap-6 md:grid-cols-2">
           <Panel title="Running">
             <div className="flex flex-col gap-4">
-              <Countdown key={endsAt} endsAt={endsAt} totalMs={20_000} size="lg" />
+              <Countdown endsAt={endsAt} totalMs={20_000} size="lg" />
               <Button variant="secondary" onClick={() => setEndsAt(Date.now() + 20_000)}>
                 Restart timer
               </Button>

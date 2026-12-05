@@ -12,9 +12,16 @@ export type CountdownProps = {
   className?: string
 }
 
+type Sample = {
+  endsAt: number
+  remainingMs: number
+}
+
 /**
  * Counts down to an absolute timestamp, so a late render or a tab switch
- * cannot drift. Announces "Time's up" once and calls `onEnd` once.
+ * cannot drift. Announces "Time's up" once and calls `onEnd` once per round.
+ * The sampled remaining time carries the deadline it was measured against,
+ * so a new `endsAt` is never mistaken for the previous round's expiry.
  */
 export function Countdown({
   endsAt,
@@ -24,30 +31,39 @@ export function Countdown({
   size = 'md',
   className,
 }: CountdownProps) {
-  const [remainingMs, setRemainingMs] = useState<number | null>(totalMs ?? null)
+  const [sample, setSample] = useState<Sample | null>(() =>
+    totalMs === undefined ? null : { endsAt, remainingMs: totalMs },
+  )
   const endedRef = useRef(false)
 
   useEffect(() => {
     endedRef.current = false
-    const tick = () => setRemainingMs(Math.max(0, endsAt - Date.now()))
+    const takeSample = () => {
+      setSample({ endsAt, remainingMs: Math.max(0, endsAt - Date.now()) })
+    }
 
-    tick()
-    const interval = window.setInterval(tick, 200)
+    takeSample()
+    const interval = window.setInterval(takeSample, 200)
     return () => window.clearInterval(interval)
   }, [endsAt])
 
-  const ended = remainingMs === 0
+  // Ignore a sample from a previous deadline; show the full round instead.
+  const current =
+    sample?.endsAt === endsAt
+      ? sample
+      : totalMs === undefined
+        ? null
+        : { endsAt, remainingMs: totalMs }
+  const remainingMs = current?.remainingMs ?? null
+  const ended = current !== null && current.remainingMs === 0
 
   useEffect(() => {
     if (!ended || endedRef.current) {
       return
     }
-    if (endsAt > Date.now()) {
-      return
-    }
     endedRef.current = true
     onEnd?.()
-  }, [ended, endsAt, onEnd])
+  }, [ended, onEnd])
 
   const seconds = remainingMs === null ? null : Math.ceil(remainingMs / 1000)
   const total = Math.max(totalMs ?? remainingMs ?? 0, 1)

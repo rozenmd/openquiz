@@ -19,6 +19,8 @@ test('gallery renders components and answer states', async ({ page }, testInfo) 
   const joinCode = page.getByRole('textbox', { name: 'Join code' })
   await joinCode.fill('12ab34')
   await expect(joinCode).toHaveValue('1234')
+  await joinCode.fill('482 913')
+  await expect(joinCode).toHaveValue('482913')
 
   await expect(page.getByRole('timer').first()).toBeVisible()
   await expect(page.getByText('Time’s up')).toBeVisible()
