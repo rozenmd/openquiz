@@ -1,7 +1,7 @@
 # openquiz
 
-An open-source replacement for Kahoot: the host runs a live quiz on a big screen, players join
-with a code on their phones, and everyone answers in real time.
+A live multiplayer quiz game: the host runs a quiz on a big screen, players join with a code on
+their phones, and everyone answers in real time.
 
 The app is playable end to end. A host can author a quiz in the browser, start a game, drive its
 lobby, questions, answer reveals and leaderboards from the host screen, and finish on the final
