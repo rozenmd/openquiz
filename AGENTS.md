@@ -26,6 +26,11 @@ Run from the repository root:
 
 CI runs install, lint, typecheck, test and build on pull requests and pushes to `main`.
 
+There is intentionally no `preview` script in `apps/web`: the built Worker reaches the API
+through the `API` service binding, and the Vite preview server and `wrangler dev` use different
+local Worker registries. Use `pnpm dev` for end-to-end checks; `pnpm build` validates that both
+workers bundle. Wire up preview with a shared registry if a built-app preview is needed later.
+
 ## Architecture direction
 
 State lives in SQLite-backed Durable Objects in `apps/api` (game rooms first, then quizzes and

@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite dev --port 3000",
     "build": "vite build",
-    "preview": "vite preview",
     "deploy": "vite build && wrangler deploy",
     "cf-typegen": "wrangler types --include-runtime=false",
     "typecheck": "tsc --noEmit",
