@@ -31,7 +31,31 @@ export class GameRoomsService extends Context.Service<
     ) => Effect.Effect<GameStatus | null, ApiServiceError, EnvService>
   }
 >()('openquiz/api/GameRoomsService') {
-  static readonly layer = Layer.succeed(
+  /**
+   * The production layer. A getter rather than a static field because the layer
+   * factory references the class itself, which is not initialised yet while
+   * static fields are evaluated.
+   */
+  static get layer(): Layer.Layer<GameRoomsService> {
+    return defaultGameRoomsServiceLayer
+  }
+}
+
+export interface GameRoomsServiceOptions {
+  /**
+   * Test seam: the join code generator. Production always uses the shared
+   * `generateJoinCode`; tests script codes to force collisions deterministically.
+   */
+  readonly makeJoinCode?: () => string
+}
+
+/** Builds the room service layer, optionally with a scripted join code generator. */
+export function createGameRoomsServiceLayer(
+  options: GameRoomsServiceOptions = {},
+): Layer.Layer<GameRoomsService> {
+  const makeJoinCode = options.makeJoinCode ?? generateJoinCode
+
+  return Layer.succeed(
     GameRoomsService,
     GameRoomsService.of({
       createGame: (hostKey, quizId) =>
@@ -43,7 +67,13 @@ export class GameRoomsService extends Context.Service<
               message: 'no quiz with that id belongs to this host',
             })
           }
-          return yield* createRoomForQuiz(hostKey, quiz)
+          if (quiz.questions.length === 0) {
+            return yield* new ApiServiceError({
+              code: 'invalid_request',
+              message: 'this quiz has no questions to play',
+            })
+          }
+          return yield* createRoomForQuiz(hostKey, quiz, makeJoinCode)
         }),
       getGame: (joinCode) =>
         Effect.gen(function* () {
@@ -55,8 +85,15 @@ export class GameRoomsService extends Context.Service<
   )
 }
 
+/** Production layer used by the app runtime. */
+const defaultGameRoomsServiceLayer = createGameRoomsServiceLayer()
+
 /** Retries with a fresh join code while a code is already taken. */
-const createRoomForQuiz = Effect.fnUntraced(function* (hostKey: string, quiz: Quiz) {
+const createRoomForQuiz = Effect.fnUntraced(function* (
+  hostKey: string,
+  quiz: Quiz,
+  makeJoinCode: () => string,
+) {
   const env = yield* EnvService
   const hostKeyHash = yield* Effect.tryPromise({
     try: () => hashHostKey(hostKey),
@@ -64,7 +101,7 @@ const createRoomForQuiz = Effect.fnUntraced(function* (hostKey: string, quiz: Qu
   })
 
   for (let attempt = 1; attempt <= JOIN_CODE_ATTEMPTS; attempt += 1) {
-    const joinCode = generateJoinCode()
+    const joinCode = makeJoinCode()
     const stub = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(joinCode))
     // Workers RPC maps a union return type into a promise-ified shape, so the
     // value is re-validated with the shared schema at this boundary.
@@ -73,6 +110,10 @@ const createRoomForQuiz = Effect.fnUntraced(function* (hostKey: string, quiz: Qu
     )
 
     if (result.ok) {
+      // `initRoom` has already persisted the lobby with exactly this quiz
+      // snapshot and no players, so the initial status is determined here.
+      // A follow-up `getStatus` RPC could fail after the room exists and leave
+      // a live room whose join code never reached the host.
       return {
         joinCode,
         phase: 'lobby',
@@ -93,7 +134,7 @@ const createRoomForQuiz = Effect.fnUntraced(function* (hostKey: string, quiz: Qu
   }
 
   return yield* new ApiServiceError({
-    code: 'internal',
+    code: 'join_code_taken',
     message: `could not allocate a free join code in ${JOIN_CODE_ATTEMPTS} attempts`,
   })
 })

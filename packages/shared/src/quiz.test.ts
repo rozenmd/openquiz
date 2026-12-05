@@ -154,6 +154,78 @@ describe('QuizInputSchema', () => {
   })
 })
 
+describe('well-formed Unicode text', () => {
+  const loneHighSurrogate = '\ud800'
+  const loneLowSurrogate = '\udfff'
+
+  it('rejects unpaired surrogates in stored titles, question texts and choice texts', () => {
+    for (const title of [`Solar ${loneHighSurrogate}`, `Solar ${loneLowSurrogate}`]) {
+      const result = Schema.decodeUnknownResult(QuizSchema)({ ...validQuiz, title })
+      expect(Result.isFailure(result)).toBe(true)
+    }
+
+    expect(
+      Result.isFailure(
+        Schema.decodeUnknownResult(QuizSchema)({
+          ...validQuiz,
+          questions: [{ ...validQuestion, text: `Which planet ${loneHighSurrogate}` }],
+        }),
+      ),
+    ).toBe(true)
+
+    expect(
+      Result.isFailure(
+        Schema.decodeUnknownResult(QuizSchema)({
+          ...validQuiz,
+          questions: [
+            {
+              ...validQuestion,
+              choices: [
+                { index: 0, text: `Mercury ${loneLowSurrogate}` },
+                { index: 1, text: 'Venus' },
+              ],
+            },
+          ],
+        }),
+      ),
+    ).toBe(true)
+  })
+
+  it('rejects unpaired surrogates in editor input', () => {
+    const bodies = [
+      { ...validInput, title: `Solar ${loneHighSurrogate}` },
+      {
+        ...validInput,
+        questions: [{ ...validInput.questions[0], text: `Question ${loneLowSurrogate}` }],
+      },
+      {
+        ...validInput,
+        questions: [
+          { ...validInput.questions[0], choices: [`Mercury ${loneHighSurrogate}`, 'Venus'] },
+        ],
+      },
+    ]
+
+    for (const body of bodies) {
+      expect(Result.isFailure(Schema.decodeUnknownResult(QuizInputSchema)(body))).toBe(true)
+    }
+  })
+
+  it('accepts valid surrogate pairs', () => {
+    const title = 'Solar system 🚀'
+    expect(Result.isSuccess(Schema.decodeUnknownResult(QuizSchema)({ ...validQuiz, title }))).toBe(
+      true,
+    )
+
+    const input = {
+      ...validInput,
+      title,
+      questions: [{ ...validInput.questions[0], choices: ['🚀', '🛰️'] }],
+    }
+    expect(Result.isSuccess(Schema.decodeUnknownResult(QuizInputSchema)(input))).toBe(true)
+  })
+})
+
 describe('quiz helpers', () => {
   it('summarizes a quiz', () => {
     const quiz = expectSuccess(Schema.decodeUnknownResult(QuizSchema)(validQuiz))
