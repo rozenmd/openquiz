@@ -2,9 +2,7 @@ import type { QuizInput } from '@openquiz/shared'
 import {
   apiPaths,
   GameResponseSchema,
-  encodeClientMessage,
   generateHostKey,
-  generatePlayerToken,
   generateJoinCode,
   QuizResponseSchema,
 } from '@openquiz/shared'
@@ -80,10 +78,11 @@ test('real room distinguishes missing and forbidden host connections', async ({
   await expect(page.getByRole('button')).toHaveCount(0)
 })
 
-test('the host runs a scored game over the real room connection', async ({
+test('the join link admits a player and the host runs a scored game', async ({
   page,
   request,
   context,
+  browser,
   baseURL,
 }) => {
   const { key, joinCode } = await seed(request)
@@ -93,34 +92,34 @@ test('the host runs a scored game over the real room connection', async ({
   await page.goto(`/host/${joinCode}`)
   const start = page.getByRole('button', { name: 'Start', exact: true })
   await expect(start).toBeDisabled()
-  const peerURL = new URL(apiPaths.roomSocket(joinCode), page.url())
-  peerURL.protocol = 'ws:'
-  peerURL.searchParams.set('role', 'player')
-  const player = new WebSocket(peerURL)
+  const link = await page
+    .getByRole('link', { name: 'Scan or open the join link' })
+    .getAttribute('href')
+  if (!link) {
+    throw new Error('Missing lobby join link')
+  }
+  const player = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  })
   try {
-    await new Promise<void>((resolve, reject) => {
-      player.addEventListener('open', () => resolve(), { once: true })
-      player.addEventListener('error', () => reject(new Error('Local player could not connect')), {
-        once: true,
-      })
-    })
-    player.send(
-      encodeClientMessage({
-        type: 'player.join',
-        nickname: 'Comet',
-        playerToken: generatePlayerToken(),
-      }),
-    )
+    await player.goto(link)
+    await expect(player.getByRole('textbox', { name: /code/i })).toHaveValue(joinCode)
+    await player.getByRole('button', { name: 'Continue' }).click()
+    await player.getByRole('textbox', { name: 'Nickname' }).fill('Comet')
+    await player.getByRole('button', { name: 'Join game' }).click()
+    await expect(player.getByRole('heading', { name: 'You’re in, Comet' })).toBeVisible()
     await expect(page.getByText('Comet', { exact: true })).toBeVisible()
     await start.click()
     await expect(
       page.getByRole('heading', { name: 'Which planet is closest to the Sun?' }),
     ).toBeVisible()
     await expect(page.getByText('0 of 1 answered')).toBeVisible()
-    player.send(encodeClientMessage({ type: 'player.answer', questionIndex: 0, choiceIndex: 0 }))
+    await player.getByRole('button', { name: /Mercury/ }).click()
     const correct = page.getByRole('listitem').filter({ hasText: 'Correct answer' })
     await expect(correct).toContainText('Mercury')
-    await expect(correct).toContainText('1 answers')
+    await expect(correct).toContainText('1 answer')
     await page.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Leaderboard', exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Show final results' }).click()
@@ -131,6 +130,6 @@ test('the host runs a scored game over the real room connection', async ({
       Number((await result.getByRole('cell').last().innerText()).replaceAll(',', '')),
     ).toBeGreaterThan(0)
   } finally {
-    player.close()
+    await player.close()
   }
 })
