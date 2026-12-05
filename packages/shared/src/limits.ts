@@ -24,6 +24,9 @@ export const MAX_CHOICES_PER_QUESTION = 4
 export const MIN_QUESTIONS_PER_QUIZ = 1
 export const MAX_QUESTIONS_PER_QUIZ = 50
 
+/** How many quizzes one host (one `QuizLibrary`) may keep at a time. */
+export const MAX_QUIZZES_PER_HOST = 100
+
 /** Per-question answer window. */
 export const MIN_TIME_LIMIT_SECONDS = 5
 export const MAX_TIME_LIMIT_SECONDS = 120

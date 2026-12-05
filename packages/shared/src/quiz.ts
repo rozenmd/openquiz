@@ -20,8 +20,39 @@ const isTrimmed = Schema.makeFilter<string>((value) =>
   value === value.trim() ? undefined : 'must not start or end with whitespace',
 )
 
+/**
+ * SQLite stores text as UTF-8, so an unpaired UTF-16 surrogate (possible when a
+ * client slices a string in the middle of a surrogate pair) cannot round-trip:
+ * it comes back as replacement characters. Reject it at every text boundary.
+ */
+function isWellFormedUnicode(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code >= 0xd8_00 && code <= 0xdb_ff) {
+      const next = value.charCodeAt(index + 1)
+      if (next >= 0xdc_00 && next <= 0xdf_ff) {
+        index += 1
+        continue
+      }
+      return false
+    }
+    if (code >= 0xdc_00 && code <= 0xdf_ff) {
+      return false
+    }
+  }
+  return true
+}
+
+const isWellFormedText = Schema.makeFilter<string>((value) =>
+  isWellFormedUnicode(value) ? undefined : 'must not contain unpaired UTF-16 surrogates',
+)
+
 export const QuizTitleSchema = Schema.String.pipe(
-  Schema.check(Schema.isBetweenLength(QUIZ_TITLE_MIN_LENGTH, QUIZ_TITLE_MAX_LENGTH), isTrimmed),
+  Schema.check(
+    Schema.isBetweenLength(QUIZ_TITLE_MIN_LENGTH, QUIZ_TITLE_MAX_LENGTH),
+    isTrimmed,
+    isWellFormedText,
+  ),
 )
 export type QuizTitle = typeof QuizTitleSchema.Type
 
@@ -29,12 +60,17 @@ export const QuestionTextSchema = Schema.String.pipe(
   Schema.check(
     Schema.isBetweenLength(QUESTION_TEXT_MIN_LENGTH, QUESTION_TEXT_MAX_LENGTH),
     isTrimmed,
+    isWellFormedText,
   ),
 )
 export type QuestionText = typeof QuestionTextSchema.Type
 
 export const ChoiceTextSchema = Schema.String.pipe(
-  Schema.check(Schema.isBetweenLength(CHOICE_TEXT_MIN_LENGTH, CHOICE_TEXT_MAX_LENGTH), isTrimmed),
+  Schema.check(
+    Schema.isBetweenLength(CHOICE_TEXT_MIN_LENGTH, CHOICE_TEXT_MAX_LENGTH),
+    isTrimmed,
+    isWellFormedText,
+  ),
 )
 export type ChoiceText = typeof ChoiceTextSchema.Type
 
