@@ -9,9 +9,8 @@ import type { AppRuntime } from '../runtime'
 import { QuizLibraryService } from './quiz-service'
 
 /**
- * Quiz CRUD for the calling host. Worker D owns this directory and replaces
- * the `not_implemented` results from the `QuizLibrary` Durable Object with real
- * SQLite queries; the routes and contracts stay as they are.
+ * Quiz CRUD for the calling host, backed by that host's `QuizLibrary` Durable
+ * Object, which owns the SQLite rows.
  */
 export function createQuizzesRouter(runtime: AppRuntime) {
   const quizzes = new Hono<{ Bindings: ApiEnv }>()

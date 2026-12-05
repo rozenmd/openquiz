@@ -10,14 +10,9 @@ import {
 import type { ClientMessage } from '@openquiz/shared'
 import type { Locator, Page } from '@playwright/test'
 import { Schema } from 'effect'
-import { expect, test } from '../fixtures'
+import { expect, needsLocalWorkers, test } from '../fixtures'
 
 const api = 'http://localhost:8787'
-const localWebOrigins = new Set([
-  'http://localhost:3000',
-  'http://127.0.0.1:3000',
-  'http://[::1]:3000',
-])
 
 async function createGame() {
   const hostKey = generateHostKey()
@@ -95,10 +90,7 @@ async function requestView(socket: WebSocket, command: ClientMessage) {
 
 // Realtime frames contain the player token. Keep them out of saved traces.
 test.use({ trace: 'off' })
-test.skip(
-  ({ baseURL }) => !baseURL || !localWebOrigins.has(new URL(baseURL).origin),
-  'Requires the local dev web and API workers',
-)
+test.skip(({ baseURL }) => needsLocalWorkers(baseURL), 'Requires the local dev web and API workers')
 
 test('players join, reload and play a live game, including late arrivals', async ({
   page,

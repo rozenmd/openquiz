@@ -9,18 +9,14 @@ import {
 import type { APIRequestContext } from '@playwright/test'
 import { Schema } from 'effect'
 import { HOST_KEY_COOKIE } from '../../src/lib/host-key'
-import { expect, test } from '../fixtures'
+import { expect, LOCAL_WEB_ORIGIN, needsLocalWorkers, test } from '../fixtures'
 
 const api = 'http://127.0.0.1:8787'
-const devOrigins = ['http://127.0.0.1:3000', 'http://localhost:3000', 'http://[::1]:3000']
 
 // Seed only the two local dev Workers. Neither test credentials nor socket
 // frames containing a player's rejoin token belong in a saved trace.
 test.use({ trace: 'off' })
-test.skip(
-  ({ baseURL }) => !baseURL || !devOrigins.includes(new URL(baseURL).origin),
-  'Requires local dev Workers',
-)
+test.skip(({ baseURL }) => needsLocalWorkers(baseURL), 'Requires local dev Workers')
 
 async function seed(request: APIRequestContext) {
   await expect
@@ -87,7 +83,7 @@ test('the join link admits a player and the host runs a scored game', async ({
 }) => {
   const { key, joinCode } = await seed(request)
   await context.addCookies([
-    { name: HOST_KEY_COOKIE, value: key, url: baseURL ?? devOrigins[0], httpOnly: true },
+    { name: HOST_KEY_COOKIE, value: key, url: baseURL ?? LOCAL_WEB_ORIGIN, httpOnly: true },
   ])
   await page.goto(`/host/${joinCode}`)
   const start = page.getByRole('button', { name: 'Start', exact: true })

@@ -3,6 +3,25 @@ import { test as base } from '@playwright/test'
 
 const CDP_ENDPOINT = process.env.PLAYWRIGHT_CDP_URL
 
+/**
+ * Where the local dev web and API Workers answer. Specs that create quizzes,
+ * games or seats run only here: a deployed web Preview's `API` binding reaches
+ * the production API, where those writes would outlive the run.
+ */
+const LOCAL_WEB_ORIGINS = new Set([
+  'http://127.0.0.1:3000',
+  'http://localhost:3000',
+  'http://[::1]:3000',
+])
+
+/** The default dev origin, for cookie scoping when no base URL is configured. */
+export const LOCAL_WEB_ORIGIN = 'http://127.0.0.1:3000'
+
+/** True when a spec must not run because it is not pointed at the local Workers. */
+export function needsLocalWorkers(baseURL: string | undefined): boolean {
+  return baseURL === undefined || !LOCAL_WEB_ORIGINS.has(new URL(baseURL).origin)
+}
+
 /** Accepts a ws:// endpoint or an http(s) DevTools endpoint and resolves it. */
 async function resolveEndpoint(endpoint: string): Promise<string> {
   if (endpoint.startsWith('ws://') || endpoint.startsWith('wss://')) {

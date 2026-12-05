@@ -1,5 +1,5 @@
 import type { Browser, Page } from '@playwright/test'
-import { expect, test } from '../fixtures'
+import { expect, needsLocalWorkers, test } from '../fixtures'
 
 /**
  * One whole game through the product only: no API seeding, no fixtures and no
@@ -9,17 +9,13 @@ import { expect, test } from '../fixtures'
  */
 
 const api = 'http://127.0.0.1:8787'
-const devOrigins = new Set(['http://127.0.0.1:3000', 'http://localhost:3000', 'http://[::1]:3000'])
 
 // Room frames carry each player's rejoin token. Keep them out of saved traces.
 test.use({ trace: 'off' })
 // The spec creates a quiz and a live room through the UI, so only ever run it
 // against the local dev Workers. A deployed web Preview reaches the production
 // API, where the quizzes would outlive the run.
-test.skip(
-  ({ baseURL }) => !baseURL || !devOrigins.has(new URL(baseURL).origin),
-  'Requires the local dev web and API workers',
-)
+test.skip(({ baseURL }) => needsLocalWorkers(baseURL), 'Requires the local dev web and API workers')
 
 const quizTitle = 'Space race'
 

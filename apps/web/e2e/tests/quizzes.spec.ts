@@ -1,8 +1,12 @@
 import type { Page } from '@playwright/test'
-import { expect, test } from '../fixtures'
+import { expect, needsLocalWorkers, test } from '../fixtures'
 import { capture } from '../screenshot'
 
 const serverFunctions = '**/_serverFn/**'
+
+// The spec edits the host's real quiz library, so only ever run it against the
+// local dev Workers. A deployed web Preview reaches the production API.
+test.skip(({ baseURL }) => needsLocalWorkers(baseURL), 'Requires the local dev web and API workers')
 
 async function holdRequests(page: Page, method: 'GET' | 'POST', outcome: 'resume' | 'interrupt') {
   let release: (() => void) | undefined
