@@ -20,8 +20,9 @@ devDependency, so no global CLI install is needed.
 
 ## Quick start
 
-Requirements: Node 26 (see `.nvmrc`) and pnpm 12 (pinned via `packageManager`; run
-`corepack enable` if you don't have pnpm).
+Requirements: Node 26 (see `.nvmrc`) and pnpm 12 (pinned via `packageManager`). Corepack no
+longer ships with Node, so if you don't have pnpm, install it first with
+`npm install --global corepack` and then run `corepack enable`.
 
 ```bash
 pnpm install
