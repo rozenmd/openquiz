@@ -125,6 +125,7 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
               </span>
             </h2>
             <Button
+              aria-controls="quiz-questions"
               variant="secondary"
               disabled={draft.questions.length >= MAX_QUESTIONS_PER_QUIZ}
               onClick={() => {
@@ -137,7 +138,7 @@ export function QuizEditor({ quiz }: { quiz: Quiz }) {
               Add question
             </Button>
           </div>
-          <ol role="list" className="divide-y divide-ink/15">
+          <ol id="quiz-questions" role="list" className="divide-y divide-ink/15">
             {draft.questions.map((q, index) => {
               const open = expanded === q.key
               const headingId = `question-${q.key}`

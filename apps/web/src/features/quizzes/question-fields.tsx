@@ -8,7 +8,7 @@ import {
 } from '@openquiz/shared'
 import { Button, TextField, cn } from '../../components/ui'
 import { RemoveField } from './screens'
-import { removeChoice } from './draft'
+import { blankChoice, removeChoice } from './draft'
 import type { DraftQuestion, FieldErrors } from './draft'
 
 export function focusField(id: string) {
@@ -112,7 +112,7 @@ export function QuestionFields({
             <Button
               variant="secondary"
               onClick={() => {
-                onChange({ ...q, choices: [...q.choices, { key: crypto.randomUUID(), text: '' }] })
+                onChange({ ...q, choices: [...q.choices, blankChoice()] })
                 focusField(`${base}.choices.${q.choices.length}`)
               }}
             >

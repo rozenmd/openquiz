@@ -35,14 +35,23 @@ export type DraftQuestion = Omit<QuizQuestionInput, 'timeLimitSeconds' | 'choice
 }
 export type Draft = { title: string; questions: ReadonlyArray<DraftQuestion> }
 
+// These are React field keys, not persistent IDs or secrets. A per-page sequence
+// works on a phone opening an HTTP dev server as well as on the deployed app.
+let sequence = 0
+function newFieldKey(): string {
+  sequence += 1
+  return `draft-${sequence}`
+}
+
+export function blankChoice() {
+  return { key: newFieldKey(), text: '' }
+}
+
 export function blankQuestion(): DraftQuestion {
   return {
-    key: crypto.randomUUID(),
+    key: newFieldKey(),
     text: '',
-    choices: Array.from({ length: MIN_CHOICES_PER_QUESTION }, () => ({
-      key: crypto.randomUUID(),
-      text: '',
-    })),
+    choices: Array.from({ length: MIN_CHOICES_PER_QUESTION }, blankChoice),
     correctChoiceIndex: -1,
     timeLimitSeconds: String(DEFAULT_TIME_LIMIT_SECONDS),
   }
@@ -52,7 +61,7 @@ export function fromQuiz(quiz: Quiz): Draft {
   return {
     title: quiz.title,
     questions: quiz.questions.map((q) => ({
-      key: q.id,
+      key: `stored-${q.id}`,
       text: q.text,
       choices: q.choices.map((c) => ({ key: String(c.index), text: c.text })),
       correctChoiceIndex: q.correctChoiceIndex,
