@@ -63,6 +63,11 @@ Host:
    early.
 5. After the final standings, **Back to my quizzes** returns to the library.
 
+To play from phones on the same network, open the host pages at
+`http://<dev-machine-lan-ip>:3000/quizzes` instead of `localhost`, so the lobby link and QR code
+carry an address the phones can reach. `localhost` only resolves on the machine running the dev
+servers.
+
 Players:
 
 1. Open <http://localhost:3000/> or scan the lobby QR code, which prefills the code.

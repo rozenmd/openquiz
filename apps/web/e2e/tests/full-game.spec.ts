@@ -8,8 +8,18 @@ import { expect, test } from '../fixtures'
  * a third phone joins in the middle of question 1 and finishes with no answers.
  */
 
+const api = 'http://127.0.0.1:8787'
+const devOrigins = new Set(['http://127.0.0.1:3000', 'http://localhost:3000', 'http://[::1]:3000'])
+
 // Room frames carry each player's rejoin token. Keep them out of saved traces.
 test.use({ trace: 'off' })
+// The spec creates a quiz and a live room through the UI, so only ever run it
+// against the local dev Workers. A deployed web Preview reaches the production
+// API, where the quizzes would outlive the run.
+test.skip(
+  ({ baseURL }) => !baseURL || !devOrigins.has(new URL(baseURL).origin),
+  'Requires the local dev web and API workers',
+)
 
 const quizTitle = 'Space race'
 
@@ -80,6 +90,16 @@ async function readScore(tab: Page) {
   return Number((await readStat(tab, 'Your score')).replaceAll(',', ''))
 }
 
+/** The points the reveal on screen just awarded, read from "+980 points". */
+async function readAward(tab: Page) {
+  const label = await tab.getByRole('status').filter({ hasText: /^\+\d/ }).innerText()
+  const points = /^\+(\d[\d,]*)/.exec(label.trim())?.[1]
+  if (points === undefined) {
+    throw new Error(`No points award on screen: ${label}`)
+  }
+  return Number(points.replaceAll(',', ''))
+}
+
 async function authorQuiz(host: Page) {
   await host.goto('/quizzes')
   await host.getByRole('button', { name: 'New quiz' }).click()
@@ -106,6 +126,17 @@ test('a host and three phones play a quiz from the editor to the final standings
   browser,
 }) => {
   test.setTimeout(180_000)
+  // Vite answers the harness's readiness check before the API Worker starts.
+  await expect
+    .poll(
+      () =>
+        fetch(`${api}/health`).then(
+          (response) => response.status,
+          () => 0,
+        ),
+      { timeout: 30_000 },
+    )
+    .toBe(200)
   const comet = await newPhone(browser)
   const meteor = await newPhone(browser)
   const nova = await newPhone(browser)
@@ -174,7 +205,9 @@ test('a host and three phones play a quiz from the editor to the final standings
 
     await expect(comet.page.getByRole('heading', { level: 1, name: 'Correct!' })).toBeVisible()
     const cometScore = await readScore(comet.page)
-    expect(cometScore).toBeGreaterThan(0)
+    const cometAwards = [await readAward(comet.page)]
+    expect(cometAwards[0]).toBeGreaterThan(0)
+    expect(cometAwards[0]).toBe(cometScore)
     expect(await readStat(comet.page, 'Your rank')).toBe('#1')
     await expect(meteor.page.getByRole('heading', { level: 1, name: 'Not quite' })).toBeVisible()
     await expect(meteor.page.getByRole('status').filter({ hasText: '+0 points' })).toBeVisible()
@@ -211,6 +244,7 @@ test('a host and three phones play a quiz from the editor to the final standings
         host.getByRole('paragraph').filter({ hasText: `Answer reveal · Question ${number}` }),
       ).toHaveText(`Answer reveal · Question ${number}`)
       await expect(comet.page.getByRole('heading', { level: 1, name: 'Correct!' })).toBeVisible()
+      cometAwards.push(await readAward(comet.page))
       await expect(nova.page.getByRole('heading', { level: 1, name: 'No answer' })).toBeVisible()
       await host.getByRole('button', { name: 'Next', exact: true }).click()
       await expect(host.getByRole('heading', { level: 1, name: 'Leaderboard' })).toBeVisible()
@@ -226,7 +260,13 @@ test('a host and three phones play a quiz from the editor to the final standings
     const finalScore = Number(
       (await ownRow(comet.page).getByRole('cell').last().innerText()).replaceAll(',', ''),
     )
-    expect(finalScore).toBeGreaterThanOrEqual(cometScore)
+    // Every round's award is positive and the final score is their sum, so the
+    // cumulative score cannot silently drop a round.
+    expect(cometAwards).toHaveLength(questions.length)
+    for (const award of cometAwards) {
+      expect(award).toBeGreaterThan(0)
+    }
+    expect(finalScore).toBe(cometAwards.reduce((total, award) => total + award, 0))
     for (const tab of [meteor.page, nova.page]) {
       await expect(ownRow(tab).getByRole('cell').first()).toHaveText('2')
       await expect(ownRow(tab).getByRole('cell').last()).toHaveText('0')
