@@ -181,14 +181,17 @@ describe('game room WebSocket', () => {
     expect(await nextMessage(socket)).toMatchObject({ type: 'error', code: 'invalid_message' })
   })
 
-  it('returns a typed not_implemented error for game actions owned by the engine', async () => {
+  it('starts the first question for the authenticated host', async () => {
     const joinCode = '100009'
     await initRoom(joinCode)
 
     const host = await connect(joinCode, { role: 'host', hostKey: TEST_HOST_KEY })
     host.send(JSON.stringify({ type: 'host.start' }))
 
-    expect(await nextMessage(host)).toMatchObject({ type: 'error', code: 'not_implemented' })
+    expect(await nextMessage(host)).toMatchObject({
+      type: 'view',
+      view: { role: 'host', phase: 'question' },
+    })
   })
 
   it('sends a typed error for an unknown room', async () => {
