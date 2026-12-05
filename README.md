@@ -3,16 +3,19 @@
 An open-source replacement for Kahoot: the host runs a live quiz on a big screen, players join
 with a code on their phones, and everyone answers in real time.
 
-This repository is a scaffold. It contains the monorepo layout, tooling and a working
-web → API health check; the game itself is not built yet.
+The repository has the monorepo layout, tooling, the shared contracts, and a working
+web → API → Durable Object skeleton: hosts create quizzes and games through the REST API, and a
+room's WebSocket (proxied through the web Worker) already serves the lobby phase. The game
+engine and the screens are being built on top of those contracts.
 
 ## Stack
 
 - **Web** (`apps/web`): TanStack Start (React) on Cloudflare Workers, built with Vite+ (Vite and
   Rolldown) and `@cloudflare/vite-plugin`.
 - **API** (`apps/api`): Hono on Cloudflare Workers, with Effect for services and business logic.
-- **Shared** (`packages/shared`): Effect Schema contracts used by both apps and (later) the
-  realtime protocol.
+- **Shared** (`packages/shared`): Effect Schema contracts for the quiz model, REST requests and
+  responses, the realtime protocol, room views and scoring. State lives in SQLite-backed
+  Durable Objects; there is no D1 or external database.
 
 [Vite+](https://viteplus.dev) (`vite-plus`) is the repository's single toolchain: `vp dev` and
 `vp build` run the web app, `vp test` runs Vitest, and `vp check` runs Oxlint and Oxfmt. It is a
@@ -34,9 +37,10 @@ pnpm dev
 - Web: <http://localhost:3000>
 - API: <http://localhost:8787> (`GET /health`)
 
-The home page fetches `GET /health` through a TanStack Start server function and renders the
-decoded result. In development the web app calls the API at `http://localhost:8787`; in
-production it calls it through the `API` service binding declared in `apps/web/wrangler.jsonc`.
+In development the web app calls the API at `http://localhost:8787`; in production it calls it
+through the `API` service binding declared in `apps/web/wrangler.jsonc`. Room WebSockets use a
+same-origin URL (`/rooms/:code/ws`) and are proxied by the web Worker, in development and in
+production.
 
 ## Commands
 
@@ -55,8 +59,8 @@ production it calls it through the `API` service binding declared in `apps/web/w
 
 ```
 apps/
-  api/       Hono + Effect Worker (GET /health)
-  web/       TanStack Start app
+  api/       Hono + Effect Worker; rooms/ and quizzes/ Durable Objects
+  web/       TanStack Start app with the room WebSocket proxy
 packages/
   shared/    Effect Schema contracts shared by the apps
 ```
