@@ -1,4 +1,4 @@
-import { ApiErrorSchema, QuizListResponseSchema } from '@openquiz/shared'
+import { ApiErrorSchema, QuizListResponseSchema, QuizResponseSchema } from '@openquiz/shared'
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vite-plus/test'
 import { TEST_HOST_KEY, fetchApp } from './helpers'
@@ -45,7 +45,7 @@ describe('quiz routes', () => {
     expect(decoded.success.quizzes).toEqual([])
   })
 
-  it('returns a typed not_implemented until quiz storage lands', async () => {
+  it('creates a quiz through the Effect service and the Durable Object', async () => {
     const response = await fetchApp('/quizzes', {
       method: 'POST',
       headers: { ...authHeaders, 'content-type': 'application/json' },
@@ -61,8 +61,13 @@ describe('quiz routes', () => {
       }),
     })
 
-    expect(response.status).toBe(501)
-    expect(decodeError(await response.json())).toMatchObject({ error: 'not_implemented' })
+    expect(response.status).toBe(201)
+    const decoded = Schema.decodeUnknownResult(QuizResponseSchema)(await response.json())
+    if (Result.isFailure(decoded)) {
+      throw new Error(String(decoded.failure))
+    }
+    expect(decoded.success.quiz.title).toBe('Solar system')
+    expect(decoded.success.quiz.questions).toHaveLength(1)
   })
 
   it('rejects an invalid quiz body before touching the Durable Object', async () => {
@@ -88,14 +93,14 @@ describe('game routes', () => {
     expect(response.status).toBe(401)
   })
 
-  it('propagates the quiz service typed error when creating a game', async () => {
+  it('propagates the quiz service typed not-found error when creating a game', async () => {
     const response = await fetchApp('/games', {
       method: 'POST',
       headers: { ...authHeaders, 'content-type': 'application/json' },
       body: JSON.stringify({ quizId: 'quiz-1' }),
     })
 
-    expect(response.status).toBe(501)
-    expect(decodeError(await response.json())).toMatchObject({ error: 'not_implemented' })
+    expect(response.status).toBe(404)
+    expect(decodeError(await response.json())).toMatchObject({ error: 'quiz_not_found' })
   })
 })
