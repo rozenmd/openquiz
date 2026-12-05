@@ -36,6 +36,7 @@ export class QuizLibraryService extends Context.Service<
       hostKey: string,
       quizId: string,
       input: QuizInput,
+      expectedUpdatedAt?: number,
     ) => Effect.Effect<Quiz | null, ApiServiceError, EnvService>
     readonly remove: (
       hostKey: string,
@@ -61,10 +62,10 @@ export class QuizLibraryService extends Context.Service<
           const stub = yield* libraryStub(hostKey)
           return yield* callRpc(() => stub.getQuiz(quizId))
         }),
-      update: (hostKey, quizId, input) =>
+      update: (hostKey, quizId, input, expectedUpdatedAt) =>
         Effect.gen(function* () {
           const stub = yield* libraryStub(hostKey)
-          return yield* callRpc(() => stub.updateQuiz(quizId, input))
+          return yield* callRpc(() => stub.updateQuiz(quizId, input, expectedUpdatedAt))
         }),
       remove: (hostKey, quizId) =>
         Effect.gen(function* () {

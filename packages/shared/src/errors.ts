@@ -17,6 +17,8 @@ export const ErrorCodeSchema = Schema.Literals([
   /** No quiz, game room or player matches. */
   'not_found',
   'quiz_not_found',
+  /** The quiz changed after the caller loaded it; reload and retry. */
+  'quiz_conflict',
   'game_not_found',
   'player_unknown',
   /** The join code is already taken by a live room. */

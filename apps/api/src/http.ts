@@ -11,6 +11,7 @@ const STATUS_BY_CODE: Record<ErrorCode, ContentfulStatusCode> = {
   forbidden: 403,
   not_found: 404,
   quiz_not_found: 404,
+  quiz_conflict: 409,
   game_not_found: 404,
   player_unknown: 404,
   join_code_taken: 409,
