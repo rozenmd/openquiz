@@ -1,3 +1,4 @@
+import { ExclamationTriangleIcon } from '@heroicons/react/20/solid'
 import { useEffect, useRef, useState } from 'react'
 import { cn } from './cn'
 
@@ -31,19 +32,24 @@ export function Countdown({
   size = 'md',
   className,
 }: CountdownProps) {
-  const [sample, setSample] = useState<Sample | null>(() =>
-    totalMs === undefined ? null : { endsAt, remainingMs: totalMs },
-  )
-  const endedRef = useRef(false)
+  const [sample, setSample] = useState<Sample | null>(null)
+  const endedDeadline = useRef<number | null>(null)
 
   useEffect(() => {
-    endedRef.current = false
     const takeSample = () => {
-      setSample({ endsAt, remainingMs: Math.max(0, endsAt - Date.now()) })
+      const remainingMs = Math.max(0, endsAt - Date.now())
+      setSample({ endsAt, remainingMs })
+      return remainingMs
     }
 
-    takeSample()
-    const interval = window.setInterval(takeSample, 200)
+    if (takeSample() === 0) {
+      return
+    }
+    const interval = window.setInterval(() => {
+      if (takeSample() === 0) {
+        window.clearInterval(interval)
+      }
+    }, 200)
     return () => window.clearInterval(interval)
   }, [endsAt])
 
@@ -55,53 +61,72 @@ export function Countdown({
         ? null
         : { endsAt, remainingMs: totalMs }
   const remainingMs = current?.remainingMs ?? null
-  const ended = current !== null && current.remainingMs === 0
+  const ended = sample?.endsAt === endsAt && sample.remainingMs === 0
 
   useEffect(() => {
-    if (!ended || endedRef.current) {
+    if (!ended || endedDeadline.current === endsAt) {
       return
     }
-    endedRef.current = true
+    endedDeadline.current = endsAt
     onEnd?.()
-  }, [ended, onEnd])
+  }, [ended, endsAt, onEnd])
 
   const seconds = remainingMs === null ? null : Math.ceil(remainingMs / 1000)
   const total = Math.max(totalMs ?? remainingMs ?? 0, 1)
   const progress = remainingMs === null ? 100 : Math.min(100, (remainingMs / total) * 100)
 
+  const urgent = seconds !== null && seconds <= 5
+
   return (
     <div className={cn('flex w-full flex-col gap-2', className)}>
-      <div role="timer" aria-live="off" className="flex items-baseline gap-2">
-        <span className="sr-only">{label}: </span>
+      <div
+        role="timer"
+        aria-label={label}
+        aria-live="off"
+        className="flex flex-wrap items-baseline gap-2"
+      >
         <span
           aria-hidden="true"
           className={cn(
             'font-mono font-bold tabular-nums',
             size === 'lg' ? 'text-display' : 'text-title',
-            ended && 'text-danger-ink',
+            urgent && 'text-danger-ink',
           )}
         >
           {seconds ?? '--'}
         </span>
-        <span aria-hidden="true" className="text-label font-semibold uppercase text-ink-muted">
+        <span aria-hidden="true" className="text-label font-semibold text-ink-muted">
           sec
         </span>
-        <span className="sr-only">{seconds ?? 0} seconds</span>
+        <span className="sr-only">
+          {seconds === null ? 'Waiting for timer' : `${seconds} seconds`}
+        </span>
+        {urgent && !ended && (
+          <span className="inline-flex items-center gap-1 text-small font-semibold text-danger-ink">
+            <ExclamationTriangleIcon aria-hidden="true" className="size-5" />
+            Final seconds
+          </span>
+        )}
       </div>
-      <div aria-hidden="true" className="h-2 w-full overflow-hidden rounded-pill bg-surface-2">
-        <div
-          className={cn(
-            'h-full rounded-pill transition-[width] duration-200 ease-linear',
-            ended ? 'bg-danger' : 'bg-brand-strong',
-          )}
-          style={{ width: `${progress}%` }}
-        />
-      </div>
-      {ended ? (
-        <p role="status" className="text-small font-semibold text-danger-ink">
-          Time’s up
-        </p>
-      ) : null}
+      <progress
+        aria-hidden="true"
+        value={progress}
+        max={100}
+        className={cn(
+          'h-2 w-full appearance-none overflow-hidden rounded-pill bg-surface-2 [&::-webkit-progress-bar]:bg-surface-2',
+          urgent
+            ? '[&::-webkit-progress-value]:bg-danger [&::-moz-progress-bar]:bg-danger'
+            : '[&::-webkit-progress-value]:bg-brand-strong [&::-moz-progress-bar]:bg-brand-strong',
+        )}
+      />
+      <p role="status" className="text-small font-semibold text-danger-ink empty:sr-only">
+        {ended && (
+          <span className="inline-flex items-center gap-1">
+            <ExclamationTriangleIcon aria-hidden="true" className="size-5" />
+            Time’s up
+          </span>
+        )}
+      </p>
     </div>
   )
 }
