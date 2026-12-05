@@ -1,4 +1,4 @@
-import type { CreateGameRequest, QuizInput } from '@openquiz/shared'
+import type { CreateGameRequest, QuizInput, UpdateQuizRequest } from '@openquiz/shared'
 import {
   GameResponseSchema,
   QuizListResponseSchema,
@@ -39,17 +39,28 @@ export const createQuiz = createServerFn({ method: 'POST' })
 export interface UpdateQuizInput {
   readonly quizId: string
   readonly quiz: QuizInput
+  /**
+   * `updatedAt` of the quiz this edit is based on. When present the API only
+   * applies the save if the stored quiz still has that value and returns the
+   * typed `quiz_conflict` error otherwise; omit it for an unconditional
+   * replace.
+   */
+  readonly expectedUpdatedAt?: number
 }
 
 export const updateQuiz = createServerFn({ method: 'POST' })
   .validator((input: UpdateQuizInput) => input)
-  .handler(async ({ data }) =>
-    requestJson(QuizResponseSchema, apiPaths.quiz(data.quizId), {
+  .handler(async ({ data }) => {
+    const body: UpdateQuizRequest = {
+      ...data.quiz,
+      expectedUpdatedAt: data.expectedUpdatedAt,
+    }
+    return requestJson(QuizResponseSchema, apiPaths.quiz(data.quizId), {
       method: 'PUT',
-      body: data.quiz,
+      body,
       hostKey: hostKeyForRequest(),
-    }),
-  )
+    })
+  })
 
 export const deleteQuiz = createServerFn({ method: 'POST' })
   .validator((quizId: string) => quizId)

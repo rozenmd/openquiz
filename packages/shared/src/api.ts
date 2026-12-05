@@ -1,7 +1,7 @@
 import { Schema } from 'effect'
-import { QuizIdSchema } from './common'
+import { QuizIdSchema, TimestampSchema } from './common'
 import { GameStatusSchema } from './game'
-import { QuizSchema, QuizSummarySchema } from './quiz'
+import { QuizInputSchema, QuizSchema, QuizSummarySchema } from './quiz'
 
 /**
  * REST surface. Every host-scoped route authenticates with
@@ -22,6 +22,19 @@ export const QuizResponseSchema = Schema.Struct({
   quiz: QuizSchema,
 })
 export type QuizResponse = typeof QuizResponseSchema.Type
+
+/**
+ * Body of `PUT /quizzes/:quizId`: the full quiz input plus an optional
+ * optimistic-concurrency precondition. When `expectedUpdatedAt` matches the
+ * stored quiz's `updatedAt`, the replace applies; otherwise the API returns
+ * `quiz_conflict` and writes nothing. Omitting it keeps the original
+ * unconditional replace for existing callers.
+ */
+export const UpdateQuizRequestSchema = Schema.Struct({
+  ...QuizInputSchema.fields,
+  expectedUpdatedAt: Schema.optionalKey(TimestampSchema),
+})
+export type UpdateQuizRequest = typeof UpdateQuizRequestSchema.Type
 
 /** `POST /games` body. The room snapshots the quiz, so later edits do not matter. */
 export const CreateGameRequestSchema = Schema.Struct({
