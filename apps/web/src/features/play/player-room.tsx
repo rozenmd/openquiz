@@ -1,5 +1,5 @@
 import { generatePlayerToken } from '@openquiz/shared'
-import type { GameStatus } from '@openquiz/shared'
+import type { GameStatus, PlayerView } from '@openquiz/shared'
 import { useCallback, useEffect, useState } from 'react'
 import { ScreenHeader, StatusMessage } from '../../components/ui'
 import { createRoomConnection } from '../../lib/room-connection'
@@ -76,6 +76,8 @@ function PlayerSeat({
         if (event.type === 'status') {
           if (event.status === 'open' && connection.view === null && seat.savedToken !== null) {
             connection.send({ type: 'player.rejoin', playerToken: seat.savedToken })
+          } else if (event.status === 'open' && connection.view === null) {
+            setRecovery((state) => (state.waiting ? { ...state, waiting: false } : state))
           } else if (event.status === 'reconnecting' || event.status === 'closed') {
             setRecovery((state) => ({ ...state, waiting: true }))
           }
@@ -86,8 +88,16 @@ function PlayerSeat({
             state.waiting ? { waiting: false, revision: state.revision + 1 } : state,
           )
         } else if (event.type === 'error') {
-          if (event.code === 'player_unknown' || event.code === 'unauthorized') loseSeat()
-          else if (connection.view === null) rememberSeat(joinCode, null)
+          if (event.code === 'player_unknown' || event.code === 'unauthorized') {
+            loseSeat()
+          } else if (
+            connection.view === null &&
+            (seat.savedToken === null ||
+              event.code === 'game_finished' ||
+              event.code === 'game_not_found')
+          ) {
+            rememberSeat(joinCode, null)
+          }
         }
       }),
     [connection, joinCode, loseSeat, seat.savedToken],
@@ -97,7 +107,7 @@ function PlayerSeat({
   const view = room.view?.role === 'player' ? room.view : null
   const code = room.error?.code
   const terminal = isTerminal(room.status)
-  const blocked = code === 'room_full' || code === 'game_not_joinable'
+  const blocked = code === 'room_full'
   if (
     code !== undefined &&
     ((terminal && (view !== null || !blocked)) ||
@@ -110,6 +120,9 @@ function PlayerSeat({
 
   return (
     <PlayerFrame code={joinCode}>
+      <p className="sr-only" role="status" aria-atomic="true">
+        {phaseAnnouncement(view)}
+      </p>
       {!terminal && recovery.waiting && !restoring ? (
         <StatusMessage>Reconnecting…</StatusMessage>
       ) : null}
@@ -135,7 +148,7 @@ function PlayerSeat({
           />
         )
       ) : view.phase === 'lobby' ? (
-        <section className="my-auto flex flex-col gap-5" aria-live="polite">
+        <section className="my-auto flex flex-col gap-5">
           <ScreenHeader title={`You’re in, ${view.nickname}`} eyebrow={view.quizTitle} />
           <StatusMessage>Waiting for the host to start.</StatusMessage>
         </section>
@@ -149,8 +162,27 @@ function PlayerSeat({
       ) : view.phase === 'reveal' ? (
         <RevealScreen view={view} />
       ) : (
-        <StandingsScreen view={view} />
+        <StandingsScreen view={view} connected={connected} />
       )}
     </PlayerFrame>
   )
+}
+
+// This live region stays mounted across views; the timer does not talk over it.
+function phaseAnnouncement(view: PlayerView | null) {
+  if (view === null) {
+    return ''
+  }
+  switch (view.phase) {
+    case 'lobby':
+      return `You're in the lobby, ${view.nickname}.`
+    case 'question':
+      return `Question ${view.question.number} of ${view.questionCount}. ${view.question.text}`
+    case 'reveal':
+      return `${view.chosenChoiceIndex === null ? 'No answer' : view.wasCorrect ? 'Correct answer' : 'Incorrect answer'}. ${view.pointsAwarded} points gained. Score ${view.score}. Rank ${view.rank}.`
+    case 'leaderboard':
+      return `Leaderboard. Rank ${view.rank}, score ${view.score}.`
+    case 'final':
+      return `Game over. Final rank ${view.rank}, score ${view.score}.`
+  }
 }

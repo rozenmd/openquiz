@@ -30,10 +30,16 @@ export function NicknameScreen({ quizTitle, room, initialError, onJoin, blocked 
         : joinProblem(serverError.code)
 
   function submit() {
-    if (pending || blocked || room.status !== 'open') return
+    if (pending || blocked || room.status !== 'open') {
+      return
+    }
     const trimmed = nickname.trim()
+    const empty = trimmed.length === 0
     if (!isNickname(trimmed)) {
-      setLocalError(`Choose a nickname of ${nicknameHint}, without control characters.`)
+      setDismissed(room.error)
+      setLocalError(
+        empty ? 'Enter a nickname.' : `Use ${nicknameHint}, without control characters.`,
+      )
       return
     }
     setLocalError(undefined)
@@ -50,7 +56,7 @@ export function NicknameScreen({ quizTitle, room, initialError, onJoin, blocked 
   return (
     <>
       <form
-        className="my-auto flex flex-col gap-5"
+        className="m-auto flex w-full max-w-80 flex-col gap-5"
         noValidate
         onSubmit={(event) => {
           event.preventDefault()
@@ -60,6 +66,8 @@ export function NicknameScreen({ quizTitle, room, initialError, onJoin, blocked 
         <ScreenHeader title={quizTitle} />
         <TextField
           label="Nickname"
+          name="nickname"
+          type="text"
           hint={nicknameHint}
           error={error}
           autoComplete="nickname"
@@ -78,7 +86,7 @@ export function NicknameScreen({ quizTitle, room, initialError, onJoin, blocked 
           {pending ? 'Joining…' : 'Join game'}
         </Button>
       </form>
-      <OtherCodeLink />
+      {blocked || room.status === 'reconnecting' ? <OtherCodeLink /> : null}
     </>
   )
 }

@@ -1,5 +1,10 @@
 import type { ErrorCode, GameStatus } from '@openquiz/shared'
-import { JOIN_CODE_REGEX, NicknameSchema, PlayerTokenSchema } from '@openquiz/shared'
+import {
+  JOIN_CODE_REGEX,
+  joinBlockedReason,
+  NicknameSchema,
+  PlayerTokenSchema,
+} from '@openquiz/shared'
 import { Schema } from 'effect'
 
 export const isNickname = Schema.is(NicknameSchema)
@@ -18,8 +23,6 @@ export function joinProblem(code: ErrorCode): string {
       return 'No game with that code.'
     case 'game_finished':
       return 'This game has ended.'
-    case 'game_not_joinable':
-      return 'This game has already started.'
     case 'room_full':
       return 'This room is full.'
     case 'invalid_request':
@@ -60,7 +63,10 @@ export function rememberSeat(joinCode: string, token: string | null) {
 
 export function blockedReason(game: GameStatus, token: string | null): string | undefined {
   // canJoin describes a NEW seat. A known player can rejoin in every phase.
-  return game.canJoin || token !== null
-    ? undefined
-    : joinProblem(game.joinBlockedReason ?? 'game_not_joinable')
+  if (token !== null || game.canJoin) {
+    return undefined
+  }
+  const reason = game.joinBlockedReason ?? joinBlockedReason(game)
+  // The current question, reveal or leaderboard is also a valid first view.
+  return reason === 'game_finished' || reason === 'room_full' ? joinProblem(reason) : undefined
 }

@@ -22,7 +22,9 @@ export const Route = createFileRoute('/play/$code')({
 
 function PlayGamePage() {
   const result = Route.useLoaderData()
-  if (!result.ok) return <RoomUnavailable message={joinProblem(result.code)} />
+  if (!result.ok) {
+    return <RoomUnavailable message={joinProblem(result.code)} />
+  }
   const { game } = result.value
   return (
     <ClientOnly

@@ -1,4 +1,5 @@
 import { JOIN_CODE_REGEX } from '@openquiz/shared'
+import { useHydrated } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Button, JoinCodeInput, ScreenHeader } from '../../components/ui'
 import type { GameResult } from '../../server/openquiz'
@@ -12,12 +13,15 @@ interface JoinScreenProps {
 }
 
 export function JoinScreen({ initialCode, lookup, enterGame }: JoinScreenProps) {
+  const hydrated = useHydrated()
   const [code, setCode] = useState(initialCode ?? '')
   const [error, setError] = useState<string>()
   const [checking, setChecking] = useState(false)
 
   async function submit() {
-    if (checking) return
+    if (checking) {
+      return
+    }
     if (!JOIN_CODE_REGEX.test(code)) {
       setError(joinProblem('invalid_request'))
       return
@@ -44,7 +48,7 @@ export function JoinScreen({ initialCode, lookup, enterGame }: JoinScreenProps) 
   return (
     <PlayerFrame>
       <form
-        className="my-auto flex flex-col gap-5"
+        className="m-auto flex w-full max-w-80 flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault()
           void submit()
@@ -59,9 +63,9 @@ export function JoinScreen({ initialCode, lookup, enterGame }: JoinScreenProps) 
             setError(undefined)
           }}
           error={error}
-          disabled={checking}
+          disabled={!hydrated || checking}
         />
-        <Button type="submit" size="lg" disabled={checking}>
+        <Button type="submit" size="lg" disabled={!hydrated || checking}>
           {checking ? 'Checking code…' : 'Continue'}
         </Button>
       </form>

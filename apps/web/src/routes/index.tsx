@@ -3,8 +3,15 @@ import { codeFromSearch } from '../features/play/join'
 import { JoinScreen } from '../features/play/join-screen'
 import { getGame } from '../server/openquiz'
 
+interface JoinSearch {
+  code?: string | number
+}
+
 export const Route = createFileRoute('/')({
-  validateSearch: (search): { code?: string } => ({ code: codeFromSearch(search.code) }),
+  validateSearch: ({ code }): JoinSearch =>
+    (typeof code === 'number' || typeof code === 'string') && codeFromSearch(code) !== undefined
+      ? { code }
+      : {},
   component: JoinPage,
 })
 
@@ -14,7 +21,7 @@ function JoinPage() {
   return (
     <JoinScreen
       key={code}
-      initialCode={code}
+      initialCode={codeFromSearch(code)}
       lookup={(data) => getGame({ data })}
       enterGame={(joinCode) => navigate({ to: '/play/$code', params: { code: joinCode } })}
     />

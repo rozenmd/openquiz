@@ -1,5 +1,5 @@
 import type { PlayerQuestionView } from '@openquiz/shared'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { AnswerTiles, Countdown, ScreenHeader } from '../../components/ui'
 import type { RoomConnectionSnapshot } from '../../lib/use-room-connection'
 
@@ -18,18 +18,22 @@ export function QuestionScreen({ view, room, connected }: QuestionProps) {
   const [attempt, setAttempt] = useState<Attempt | null>(null)
   const [sendFailed, setSendFailed] = useState(false)
   const [ended, setEnded] = useState(false)
-  // Sample the offset on a new server timestamp, not every render. Countdown
-  // samples absolute time, so suspending the tab doesn't pause the round.
-  const deadline = useMemo(
-    () => Date.now() + (view.endsAt - view.serverTime),
-    [view.endsAt, view.serverTime],
-  )
+  // Calibrate the device clock on arrival (and again after a rejoin). The
+  // server's absolute deadline, not a local decrementing count, owns the round.
+  const [clockOffset] = useState(() => Date.now() - view.serverTime)
+  const deadline = view.endsAt + clockOffset
   const error = room.error === attempt?.priorError ? null : room.error
   const closed =
     error?.code === 'question_closed' ||
     error?.code === 'wrong_phase' ||
     error?.code === 'wrong_question'
   const confirmed = view.answered || error?.code === 'answer_already_submitted'
+  // Don't resurrect a rejected command if a later, unrelated view clears
+  // the connection error. A new tap must create a new attempt.
+  if (attempt !== null && error !== null && !closed && !confirmed) {
+    setAttempt(null)
+    setSendFailed(true)
+  }
   const pending = !confirmed && attempt !== null && error === null
   const selected = view.chosenChoiceIndex ?? (pending || confirmed ? attempt?.choice : null)
   const locked = !connected || ended || closed || confirmed || pending
@@ -45,7 +49,9 @@ export function QuestionScreen({ view, room, connected }: QuestionProps) {
           : ''
 
   function choose(id: string) {
-    if (locked || Date.now() >= deadline) return
+    if (locked || Date.now() >= deadline) {
+      return
+    }
     const choice = Number(id)
     setAttempt({ choice, priorError: room.error })
     setSendFailed(false)
@@ -56,8 +62,9 @@ export function QuestionScreen({ view, room, connected }: QuestionProps) {
           questionIndex: view.question.index,
           choiceIndex: choice,
         })
-      )
+      ) {
         return
+      }
     } catch {
       // The browser can close the socket between the status check and send.
     }
@@ -87,7 +94,7 @@ export function QuestionScreen({ view, room, connected }: QuestionProps) {
         disabled={locked}
         selectedId={selected === null || selected === undefined ? null : String(selected)}
       />
-      <p role="status" className="min-h-6 text-center text-small font-semibold">
+      <p role="status" className="min-h-6 text-center text-body sm:text-small font-semibold">
         {status}
       </p>
     </section>
