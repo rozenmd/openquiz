@@ -73,6 +73,10 @@ test('a player joins, answers once, sees their result and finishes', async ({ pa
   for (const { text } of playerViews.question.question.choices) {
     targets.push(await checkHitTarget(page, option(page, text)))
   }
+  // The bottom row occupies the available thumb area instead of clustering below the prompt.
+  const bottom = Math.max(...targets.map((target) => target.y + target.height))
+  expect(bottom).toBeGreaterThan(page.viewportSize()!.height * 0.8)
+  expect(bottom).toBeLessThanOrEqual(page.viewportSize()!.height)
   const mercury = option(page, 'Mercury')
   await press(mercury, touch)
   await expect(page.getByText('Sending answer…', { exact: true })).toBeVisible()
@@ -101,8 +105,16 @@ test('a player joins, answers once, sees their result and finishes', async ({ pa
   ] as const) {
     await view(page, scene)
     await expect(heading(page, title)).toBeVisible()
-    await expect(page.locator('dl dd').filter({ hasText: /^#2$/ })).toBeVisible()
-    await expect(page.locator('dl dd').filter({ hasText: /^1,?480$/ })).toBeVisible()
+    const self = page.getByRole('row').filter({ has: page.getByText('You', { exact: true }) })
+    await expect(self.getByRole('cell', { name: '2', exact: true })).toBeVisible()
+    const score = self.getByRole('cell', { name: '1,480', exact: true })
+    await expect(score).toBeVisible()
+    const lines = await score.evaluate((cell) => {
+      const range = document.createRange()
+      range.selectNodeContents(cell)
+      return range.getClientRects().length
+    })
+    expect(lines).toBe(1)
   }
   await expect(page.getByRole('link', { name: 'Join another game' })).toHaveAttribute('href', '/')
 })
@@ -119,7 +131,12 @@ test('expired questions block answers; reveals distinguish wrong from missing', 
   await expect(heading(page, 'No answer')).toBeVisible()
   await view(page, 'wrong')
   await expect(heading(page, 'Not quite')).toBeVisible()
-  await expect(page.getByText('Correct answer: Mercury', { exact: true })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Mercury' })).toContainText(
+    'Correct answer',
+  )
+  await expect(page.getByRole('listitem').filter({ hasText: 'Venus' })).toContainText(
+    'Your answer, incorrect',
+  )
   await expect(page.getByText('Mercury', { exact: true })).toBeVisible()
   expect(await sent(page)).toEqual([])
 })
@@ -250,38 +267,45 @@ test('keyboard-only player can join, answer, and leave the final screen', async 
 test('player views reflow at 320 CSS pixels, with reduced motion and system theme', async ({
   page,
 }, info) => {
-  const zoom = info.project.name === 'phone' ? 1 : 2
-  const theme = zoom === 1 ? 'light' : 'dark'
-  // Desktop: 640px at 200% zoom. Phone: 320px unzoomed. Both must fit
-  // the same effective 320px layout without horizontal panning.
-  await page.setViewportSize({ width: 320 * zoom, height: 800 })
+  const phone = info.project.name === 'phone'
+  const theme = phone ? 'light' : 'dark'
+  if (phone) {
+    await page.setViewportSize({ width: 320, height: 800 })
+  } else {
+    // Layout and pixel density of a 640×800 desktop viewport at doubled zoom.
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      mobile: false,
+      width: 320,
+      height: 400,
+      deviceScaleFactor: 2,
+    })
+  }
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
   await page.goto(fixtureUrl + 'nickname')
   await expect(nicknameField(page)).toBeVisible()
-  await page.evaluate((n) => {
-    document.documentElement.style.zoom = String(n)
-  }, zoom)
+  expect(await page.evaluate(() => window.innerWidth)).toBe(320)
+  if (!phone) {
+    expect(await page.evaluate(() => window.devicePixelRatio)).toBe(2)
+  }
   async function checkLayout(scene: string) {
-    const issues = await page.evaluate(
-      ({ zoom, width }) => {
-        const problems: Array<string> = []
-        if (document.documentElement.scrollWidth > document.documentElement.clientWidth) {
-          problems.push('Horizontal scrolling required')
+    const issues = await page.evaluate(() => {
+      const problems: Array<string> = []
+      if (document.documentElement.scrollWidth > document.documentElement.clientWidth) {
+        problems.push('Horizontal scrolling required')
+      }
+      for (const control of document.querySelectorAll('input,button,a[href]')) {
+        const box = control.getBoundingClientRect()
+        const label = control.textContent || control.tagName
+        if (box.width < 48 || box.height < 48) {
+          problems.push(`${label}: under 48px`)
         }
-        for (const control of document.querySelectorAll('input,button,a[href]')) {
-          const box = control.getBoundingClientRect()
-          const label = control.textContent || control.tagName
-          if (box.width < 48 * zoom || box.height < 48 * zoom) {
-            problems.push(`${label}: under 48px`)
-          }
-          if (box.left < 0 || box.right > width) {
-            problems.push(`${label}: outside viewport`)
-          }
+        if (box.left < 0 || box.right > window.innerWidth) {
+          problems.push(`${label}: outside viewport`)
         }
-        return problems
-      },
-      { zoom, width: 320 * zoom },
-    )
+      }
+      return problems
+    })
     expect(issues, scene).toEqual([])
   }
   await checkLayout('nickname')
@@ -352,7 +376,7 @@ for (const scene of ['lateQuestion', 'lateReveal', 'lateLeaderboard'] as const) 
       await expect(
         heading(page, scene === 'lateReveal' ? 'No answer' : 'Leaderboard'),
       ).toBeVisible()
-      await expect(page.locator('dd').filter({ hasText: /^0$/ })).toBeVisible()
+      await expect(page.getByText('0', { exact: true })).toBeVisible()
       if (scene === 'lateReveal') {
         await expect(page.getByText('+0', { exact: true })).toBeVisible()
       }
@@ -413,4 +437,29 @@ test('an expired room replaces the last view without retrying the connection', a
   await expect(option(page, 'Mercury')).toHaveCount(0)
   await expect(page.getByText('Reconnecting…', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Use another code' })).toHaveAttribute('href', '/')
+})
+
+test('short landscape keeps the question beside two rows of answers through expiry', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.clock.install()
+  await page.goto(fixtureUrl + 'question')
+  const prompt = heading(page, playerViews.question.question.text)
+  await expect(prompt).toBeVisible()
+  const top = await checkHitTarget(page, option(page, 'Venus'))
+  const last = option(page, 'Mars')
+  const bottom = await checkHitTarget(page, last)
+  const question = (await prompt.boundingBox())!
+  expect(question.x + question.width).toBeLessThanOrEqual(top.x)
+  expect(bottom.y).toBeGreaterThan(top.y)
+  expect(bottom.y + bottom.height).toBeLessThanOrEqual(390)
+  await page.clock.fastForward(31_000)
+  await expect(page.getByText('Time’s up', { exact: true })).toBeVisible()
+  await expect(last).toBeDisabled()
+  const after = (await last.boundingBox())!
+  // Ignore Chromium's fractional CSS-pixel rounding, not a visible shift.
+  for (const edge of ['x', 'y', 'height', 'width'] as const) {
+    expect(Math.abs(after[edge] - bottom[edge])).toBeLessThan(1)
+  }
 })

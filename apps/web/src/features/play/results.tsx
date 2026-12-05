@@ -4,7 +4,7 @@ import type {
   PlayerLeaderboardView,
   PlayerRevealView,
 } from '@openquiz/shared'
-import { ScreenHeader, StatusMessage } from '../../components/ui'
+import { AnswerTiles, Leaderboard, ScreenHeader, StatusMessage } from '../../components/ui'
 
 const numberFormat = new Intl.NumberFormat('en-US')
 
@@ -35,30 +35,30 @@ function Score({ rank, score }: { rank: number; score: number }) {
 export function RevealScreen({ view }: { view: PlayerRevealView }) {
   const title =
     view.chosenChoiceIndex === null ? 'No answer' : view.wasCorrect ? 'Correct!' : 'Not quite'
-  const answer = view.question.choices.find((choice) => choice.index === view.correctChoiceIndex)
   return (
     <section className="my-auto flex flex-col gap-5">
       <ScreenHeader
         title={title}
         eyebrow={`Question ${view.question.number} of ${view.questionCount}`}
       />
-      {/* The persistent phase announcement already speaks the result and points. */}
-      <div aria-hidden="true">
-        <StatusMessage
-          tone={view.chosenChoiceIndex === null ? 'neutral' : view.wasCorrect ? 'success' : 'error'}
-        >
-          <strong className="font-mono font-semibold tabular-nums">
-            +{numberFormat.format(view.pointsAwarded)}
-          </strong>{' '}
-          points
-        </StatusMessage>
-      </div>
-      {answer === undefined ? null : (
-        <p className="max-w-[48ch] text-pretty break-words">
-          <span className="text-ink-muted">Correct answer: </span>
-          <strong>{answer.text}</strong>
-        </p>
-      )}
+      <StatusMessage
+        tone={view.chosenChoiceIndex === null ? 'neutral' : view.wasCorrect ? 'success' : 'error'}
+        announcement="polite"
+      >
+        <strong className="font-mono font-semibold tabular-nums">
+          +{numberFormat.format(view.pointsAwarded)}
+        </strong>{' '}
+        points
+      </StatusMessage>
+      <AnswerTiles
+        layout="phone"
+        choices={view.question.choices.map((choice) => ({
+          id: String(choice.index),
+          label: choice.text,
+        }))}
+        selectedId={view.chosenChoiceIndex === null ? null : String(view.chosenChoiceIndex)}
+        correctId={String(view.correctChoiceIndex)}
+      />
       <Score rank={view.rank} score={view.score} />
     </section>
   )
@@ -74,13 +74,16 @@ export function StandingsScreen({ view }: { view: PlayerLeaderboardView | Player
           title={final ? 'Final results' : 'Leaderboard'}
           eyebrow={final ? view.quizTitle : `After question ${view.questionNumber}`}
         />
-        <Score rank={view.rank} score={view.score} />
-        {!final && ahead !== undefined ? (
-          <p className="max-w-[48ch] text-pretty break-words">
-            Just ahead: <strong>{ahead.nickname}</strong> · {numberFormat.format(ahead.score)}{' '}
-            points
-          </p>
-        ) : null}
+        <Leaderboard
+          label={ahead === undefined || final ? 'Your standing' : 'Just ahead and you'}
+          entries={[
+            ...(!final && ahead !== undefined
+              ? [{ id: ahead.playerId, name: ahead.nickname, score: ahead.score, rank: ahead.rank }]
+              : []),
+            { id: view.playerId, name: view.nickname, score: view.score, rank: view.rank },
+          ]}
+          highlightId={view.playerId}
+        />
       </section>
       {final ? (
         <a

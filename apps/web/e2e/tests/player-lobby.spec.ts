@@ -60,6 +60,13 @@ const score = (tab: Page) =>
     .filter({ has: tab.getByText('Your score', { exact: true }) })
     .locator('dd')
 
+const standingScore = (tab: Page) =>
+  tab
+    .getByRole('row')
+    .filter({ has: tab.getByText('You', { exact: true }) })
+    .getByRole('cell')
+    .last()
+
 // Node's native WebSocket accepts Undici's headers option (unlike the DOM constructor).
 declare const WebSocket: typeof globalThis.WebSocket & {
   new (url: string, init: { headers: Record<string, string> }): WebSocket
@@ -187,8 +194,8 @@ test('players join, reload and play a live game, including late arrivals', async
       for (const tab of [page, newcomer]) {
         await expect(tab.getByRole('heading', { name: title, exact: true })).toBeVisible()
       }
-      await expect(score(page)).not.toHaveText('0')
-      await expect(score(newcomer)).toHaveText('0')
+      await expect(standingScore(page)).toHaveText(/^[1-9][\d,]*$/)
+      await expect(standingScore(newcomer)).toHaveText('0')
     }
   } finally {
     late?.close()

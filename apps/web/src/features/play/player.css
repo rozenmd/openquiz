@@ -2,7 +2,7 @@
    wide phone. Long question or answer text can still grow and scroll. */
 @media (orientation: landscape) and (min-width: 36rem) and (max-height: 32rem) {
   .player-frame:has(.player-question) {
-    max-inline-size: 64rem;
+    grid-template-columns: minmax(0, 60rem);
   }
 
   .player-question {

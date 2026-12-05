@@ -121,7 +121,7 @@ function PlayerSeat({
         {phaseAnnouncement(view)}
       </p>
       {!terminal && recovery.waiting && !restoring ? (
-        <StatusMessage>Reconnecting…</StatusMessage>
+        <StatusMessage tone="loading">Reconnecting…</StatusMessage>
       ) : null}
       {view === null ? (
         restoring ? (

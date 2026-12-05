@@ -6,17 +6,19 @@ export const secondaryLink =
 
 export function PlayerFrame({ code, children }: { code?: string; children: ReactNode }) {
   return (
-    <PhoneScreen className="player-frame wrap-anywhere">
-      <header className="flex items-baseline justify-between gap-3 border-b border-line pb-3">
-        <p className="text-heading font-semibold tracking-tight">openquiz</p>
-        {code === undefined ? null : (
-          <p className="font-mono text-body sm:text-small font-semibold tabular-nums text-ink-muted">
-            <span className="sr-only">Game code </span>
-            {code.slice(0, 3)} {code.slice(3)}
-          </p>
-        )}
-      </header>
-      {children}
+    <PhoneScreen className="player-frame grid-rows-[1fr]">
+      <div className="flex min-w-0 flex-col gap-6">
+        <header className="flex items-baseline justify-between gap-3 border-b border-line pb-3">
+          <p className="text-heading font-semibold tracking-tight">openquiz</p>
+          {code === undefined ? null : (
+            <p className="font-mono text-body sm:text-small font-semibold tabular-nums text-ink-muted">
+              <span className="sr-only">Game code </span>
+              {code.slice(0, 3)} {code.slice(3)}
+            </p>
+          )}
+        </header>
+        {children}
+      </div>
     </PhoneScreen>
   )
 }

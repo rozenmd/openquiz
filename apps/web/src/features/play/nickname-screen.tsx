@@ -82,7 +82,12 @@ export function NicknameScreen({ quizTitle, room, initialError, onJoin, blocked 
             setDismissed(room.error)
           }}
         />
-        <Button type="submit" size="lg" disabled={pending || blocked || room.status !== 'open'}>
+        <Button
+          type="submit"
+          size="lg"
+          pending={pending}
+          disabled={blocked || room.status !== 'open'}
+        >
           {pending ? 'Joining…' : 'Join game'}
         </Button>
       </form>

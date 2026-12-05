@@ -78,16 +78,16 @@ describe('player views', () => {
       const html = renderView(view)
       expect(html).toContain(label)
       expect(html).toContain(`+${view.pointsAwarded}`)
-      expect(html).toContain('Correct answer:')
+      expect(html).toContain('Correct answer')
       expect(html).toContain('Your rank')
       expect(html).toContain('Your score')
     },
   )
   it('uses the room rank and score; only names the seat immediately ahead', () => {
     const html = renderView(playerViews.leaderboard)
-    expect(html).toContain('#2')
+    expect(html).toContain('>2</td>')
     expect(html).toContain('1,480')
-    expect(html).toContain('Just ahead:')
+    expect(html).toContain('Just ahead and you')
     expect(html).toContain('Cleo')
     const [top] = playerViews.leaderboard.leaderboard
     if (top === undefined) {
@@ -100,7 +100,7 @@ describe('player views', () => {
   it('ends on the player’s final standing and a route to a new game', () => {
     const html = renderView(playerViews.final)
     expect(html).toContain('Final results')
-    expect(html).toContain('#2')
+    expect(html).toContain('>2</td>')
     expect(html).toContain('1,480')
     expect(html).toContain('Join another game')
   })

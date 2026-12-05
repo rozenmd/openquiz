@@ -65,7 +65,7 @@ export function JoinScreen({ initialCode, lookup, enterGame }: JoinScreenProps) 
           error={error}
           disabled={!hydrated || checking}
         />
-        <Button type="submit" size="lg" disabled={!hydrated || checking}>
+        <Button type="submit" size="lg" pending={checking} disabled={!hydrated}>
           {checking ? 'Checking code…' : 'Continue'}
         </Button>
       </form>

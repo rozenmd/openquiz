@@ -93,7 +93,7 @@ export function QuestionScreen({ view, room, connected }: QuestionProps) {
       <AnswerTiles
         choices={view.question.choices.map((c) => ({ id: String(c.index), label: c.text }))}
         layout="phone"
-        className="flex-1 auto-rows-fr select-none"
+        className="grid flex-1 select-none"
         onSelect={choose}
         disabled={locked}
         selectedId={selected === null || selected === undefined ? null : String(selected)}
