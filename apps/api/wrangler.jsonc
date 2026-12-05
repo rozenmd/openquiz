@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "openquiz-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  }
+
+  // Game state will live in SQLite-backed Durable Objects. When the first one
+  // lands, export its class from src/index.ts and declare it here, for example:
+  //
+  // "durable_objects": {
+  //   "bindings": [{ "name": "GAME_ROOM", "class_name": "GameRoom" }]
+  // },
+  // "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }]
+}
