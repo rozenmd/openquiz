@@ -45,6 +45,16 @@ describe('createFakeRoomConnection', () => {
     expect(events).toEqual(['status', 'view', 'error'])
   })
 
+  it('scripts a terminal close without reconnecting', () => {
+    const connection = createFakeRoomConnection({ role: 'host' })
+    connection.connect()
+    connection.terminate('forbidden', 'Wrong host key')
+    connection.connect()
+    expect(connection.status).toBe('terminal')
+    expect(connection.error).toEqual({ code: 'forbidden', message: 'Wrong host key' })
+    expect(connection.send({ type: 'host.start' })).toBe(false)
+  })
+
   it('delivers raw server messages', () => {
     const connection = createFakeRoomConnection({ role: 'player' })
     let received: unknown

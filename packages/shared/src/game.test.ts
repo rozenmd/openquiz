@@ -38,10 +38,11 @@ describe('joinBlockedReason', () => {
     )
   })
 
-  it('blocks a running game', () => {
-    expect(joinBlockedReason({ phase: 'question', playerCount: 3, maxPlayers: 200 })).toBe(
-      'game_not_joinable',
-    )
+  it('admits late joiners until full, regardless of the current round phase', () => {
+    for (const phase of ['question', 'reveal', 'leaderboard'] as const) {
+      expect(joinBlockedReason({ phase, playerCount: 3, maxPlayers: 200 })).toBeUndefined()
+      expect(joinBlockedReason({ phase, playerCount: 200, maxPlayers: 200 })).toBe('room_full')
+    }
   })
 
   it('blocks a finished game', () => {
