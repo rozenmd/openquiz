@@ -1,5 +1,5 @@
 import type { GamePhase, Quiz, RoomInitRequest } from '@openquiz/shared'
-import { QuizSchema } from '@openquiz/shared'
+import { QuizSchema, ROOM_RETENTION_MS } from '@openquiz/shared'
 import { Schema } from 'effect'
 import type { PlayerRecord, RoomSnapshot } from './types'
 
@@ -21,7 +21,8 @@ export class RoomStore {
 
   private createRoundTables(): void {
     // Separate tables let existing lobby-only rooms start their first question
-    // without changing or replacing their roster or quiz snapshot.
+    // without changing or replacing their roster or quiz snapshot. `expiry` is
+    // also separate so a room stored before it existed simply has no row.
     this.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS progress (
         id INTEGER PRIMARY KEY CHECK (id = 1), question_index INTEGER NOT NULL, deadline INTEGER NOT NULL
@@ -29,6 +30,9 @@ export class RoomStore {
       CREATE TABLE IF NOT EXISTS answers (
         question_index INTEGER NOT NULL, player_id TEXT NOT NULL, choice_index INTEGER NOT NULL,
         points INTEGER NOT NULL, PRIMARY KEY (question_index, player_id)
+      );
+      CREATE TABLE IF NOT EXISTS expiry (
+        id INTEGER PRIMARY KEY CHECK (id = 1), expires_at INTEGER NOT NULL
       );
     `)
   }
@@ -72,9 +76,12 @@ export class RoomStore {
         phase: GamePhase
         questionIndex: number
         deadline: number
-      }>(`SELECT join_code AS joinCode, host_key_hash AS hostKeyHash, phase,
-               COALESCE(question_index, 0) AS questionIndex, COALESCE(deadline, 0) AS deadline
-        FROM room LEFT JOIN progress USING (id) WHERE room.id = 1`)
+        expiresAt: number
+      }>(`SELECT room.join_code AS joinCode, room.host_key_hash AS hostKeyHash, room.phase,
+               COALESCE(progress.question_index, 0) AS questionIndex,
+               COALESCE(progress.deadline, 0) AS deadline,
+               COALESCE(expiry.expires_at, 0) AS expiresAt
+        FROM room LEFT JOIN progress USING (id) LEFT JOIN expiry USING (id) WHERE room.id = 1`)
       .toArray()
     if (row === undefined) {
       return null
@@ -85,7 +92,15 @@ export class RoomStore {
         .one()
       this.quiz = Schema.decodeUnknownSync(QuizSchema)(JSON.parse(quiz) as unknown)
     }
-    return { ...row, quiz: this.quiz }
+    // A room stored before the expiry table existed has no row yet.
+    return { ...row, expiresAt: row.expiresAt === 0 ? null : row.expiresAt, quiz: this.quiz }
+  }
+
+  /** Records host or player activity and returns the new absolute expiry. */
+  touch(now: number): number {
+    const expiresAt = now + ROOM_RETENTION_MS
+    this.storage.sql.exec('INSERT OR REPLACE INTO expiry (id, expires_at) VALUES (1, ?)', expiresAt)
+    return expiresAt
   }
 
   async erase(): Promise<void> {

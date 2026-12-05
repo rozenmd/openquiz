@@ -128,7 +128,9 @@ it('plays a full game, hides the answer key and pending scores, and ranks ties d
   expect(reveal.get(cleo)).toMatchObject({
     view: { wasCorrect: false, score: 0, pointsAwarded: 0, rank: 3 },
   })
-  expect(await runDurableObjectAlarm(g.stub)).toBe(false)
+  // A reveal keeps the room for another idle window instead of parking the alarm.
+  expect(await runDurableObjectAlarm(g.stub)).toBe(true)
+  expect(await g.stub.getStatus()).toMatchObject({ phase: 'reveal' })
   expect((await g.send(g.host, advance)).get(bob)).toMatchObject({
     view: { phase: 'leaderboard', questionNumber: 1, isLastQuestion: false, leaderboard: tied },
   })
@@ -240,7 +242,9 @@ it('restores sockets, a pending answer and the absolute deadline across eviction
   expect(expired.get(cleo)).toMatchObject({
     view: { rank: 3, score: 0, chosenChoiceIndex: null, wasCorrect: false, pointsAwarded: 0 },
   })
-  expect(await runDurableObjectAlarm(g.stub)).toBe(false)
+  // The reveal keeps the room alive for another idle window.
+  expect(await runDurableObjectAlarm(g.stub)).toBe(true)
+  expect(await g.stub.getStatus()).toMatchObject({ phase: 'reveal' })
 })
 
 it('enforces the phase, question, choice, unique answer, host role and half-open time window', async () => {
@@ -349,7 +353,7 @@ it('ends early, retains a read-only final across reconnects, then releases the c
     await runInDurableObject(g.stub, (_r, ctx) =>
       ctx.storage.sql
         .exec(
-          "SELECT name FROM sqlite_master WHERE name IN ('room','players','answers','progress')",
+          "SELECT name FROM sqlite_master WHERE name IN ('room','players','answers','progress','expiry')",
         )
         .toArray(),
     ),

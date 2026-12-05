@@ -58,6 +58,16 @@ export const HOST_KEY_REGEX = /^[0-9a-f]{64}$/
 /** Rejoin tokens are opaque secrets of the same size as host keys. */
 export const PLAYER_TOKEN_BYTES = 32
 
+/**
+ * How long an unfinished room survives without host or player activity, and
+ * how long a finished game's final standings stay readable. Both are the same
+ * window so the release rule is one number to remember.
+ */
+export const ROOM_RETENTION_MS = 24 * 60 * 60 * 1000
+
+/** How long a finished game's final standings stay readable. */
+export const FINAL_RETENTION_MS = 24 * 60 * 60 * 1000
+
 /** Nicknames are compared case-insensitively inside a room. */
 export function normalizeNickname(nickname: string): string {
   return nickname.trim().normalize('NFKC').toLocaleLowerCase('en-US')

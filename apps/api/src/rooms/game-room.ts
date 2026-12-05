@@ -8,6 +8,7 @@ import type {
   RoomInitResult,
 } from '@openquiz/shared'
 import {
+  FINAL_RETENTION_MS,
   MAX_PLAYERS_PER_ROOM,
   ROOM_TERMINAL_CLOSE_CODE,
   RoomInitRequestSchema,
@@ -27,7 +28,6 @@ import type { PlayerRecord, RoomSnapshot, SocketAttachment } from './types'
 import { questionAt } from './types'
 import { buildViews } from './views'
 
-const FINAL_RETENTION_MS = 24 * 60 * 60 * 1000
 const MAX_FRAME_BYTES = 4096
 const encoder = new TextEncoder()
 
@@ -48,9 +48,21 @@ export class GameRoom extends DurableObject<ApiEnv> {
     if (Result.isFailure(decoded)) {
       return { ok: false, code: 'invalid_request' }
     }
-    return this.store.init(decoded.success)
-      ? { ok: true }
-      : { ok: false, code: 'game_already_live' }
+    if (!this.store.init(decoded.success)) {
+      // A collision can be the first wake of a room stored before expiry
+      // existed: give it a window and an alarm, then let the allocator move on.
+      const existing = this.store.read()
+      if (existing !== null && existing.expiresAt === null) {
+        await this.adopt(existing, Date.now())
+      }
+      return { ok: false, code: 'game_already_live' }
+    }
+    // A room that is never opened must still release its join code.
+    const room = this.store.read()
+    if (room !== null) {
+      await this.adopt(room, Date.now())
+    }
+    return { ok: true }
   }
 
   async getStatus(): Promise<GameStatus | null> {
@@ -59,8 +71,9 @@ export class GameRoom extends DurableObject<ApiEnv> {
       return null
     }
     const now = Date.now()
-    if (isDue(room, now)) {
-      await this.onDeadline(room, now)
+    const expiresAt = room.expiresAt ?? (await this.adopt(room, now))
+    if (isDue(room, expiresAt, now)) {
+      await this.onDeadline(room, expiresAt, now)
       return this.getStatus()
     }
     const playerCount = this.store.playerCount()
@@ -93,8 +106,13 @@ export class GameRoom extends DurableObject<ApiEnv> {
     const key = wantsHost ? readBearerToken(request.headers.get('authorization')) : null
     const hash = key === null ? null : await hashHostKey(key)
     // The code may have expired during asynchronous hashing: check the current game.
+    const now = Date.now()
     const room = this.store.read()
-    if (room === null || (room.phase === 'final' && Date.now() >= room.deadline)) {
+    if (room === null) {
+      return rejectedUpgrade('game_not_found', 'no game with that join code')
+    }
+    const expiresAt = room.expiresAt ?? (await this.adopt(room, now))
+    if (isExpired(room, expiresAt, now)) {
       return rejectedUpgrade('game_not_found', 'no game with that join code')
     }
     if (wantsHost && hash !== room.hostKeyHash) {
@@ -103,6 +121,8 @@ export class GameRoom extends DurableObject<ApiEnv> {
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server)
     attach(server, wantsHost ? { role: 'host' } : { role: 'anonymous' })
+    // Opening a lobby or rejoining is activity: hold the code for another window.
+    await this.arm(room, this.store.touch(now))
     return new Response(null, { status: 101, webSocket: client })
   }
 
@@ -130,19 +150,21 @@ export class GameRoom extends DurableObject<ApiEnv> {
       return
     }
     const seat = attachment(ws)
-    if (isDue(room, now)) {
+    const expiresAt = room.expiresAt ?? (await this.adopt(room, now))
+    if (isDue(room, expiresAt, now)) {
       // Delayed alarm delivery cannot extend a round. A host advancing the
       // question at its deadline must not advance twice and skip the reveal.
-      if (room.phase === 'final') {
-        await this.onDeadline(room, now)
+      if (isExpired(room, expiresAt, now)) {
+        // The room retired every socket, including this one, with the terminal error.
+        await this.onDeadline(room, expiresAt, now)
         return
       }
       if (message.type === 'player.answer' && seat.role === 'player') {
         sendError(ws, 'question_closed', 'the answer window has closed')
-        await this.onDeadline(room, now)
+        await this.onDeadline(room, expiresAt, now)
         return
       }
-      await this.onDeadline(room, now)
+      await this.onDeadline(room, expiresAt, now)
       if (message.type === 'host.advance' && seat.role === 'host') {
         return
       }
@@ -150,6 +172,8 @@ export class GameRoom extends DurableObject<ApiEnv> {
       await this.webSocketMessage(ws, frame)
       return
     }
+    // A valid frame is host or player activity: keep an unfinished room alive.
+    await this.arm(room, this.store.touch(now))
     switch (message.type) {
       case 'player.join':
       case 'player.rejoin':
@@ -375,44 +399,65 @@ export class GameRoom extends DurableObject<ApiEnv> {
           ? now + FINAL_RETENTION_MS
           : 0
     const next = this.store.setPhase(room, phase, index, deadline)
-    // Issue both writes without yielding. The DO's storage/output gates commit
-    // the new state and its durable wakeup before releasing the new views.
-    const scheduled =
-      deadline === 0 ? this.ctx.storage.deleteAlarm() : this.ctx.storage.setAlarm(deadline)
+    // A phase change is activity. Issue both writes without yielding: the DO's
+    // storage/output gates commit the new state and its durable wakeup before
+    // releasing the new views. The alarm always stays set, at the earlier of
+    // the question deadline and the room expiry.
+    const scheduled = this.ctx.storage.setAlarm(alarmAt(next, this.store.touch(now)))
     this.publish(next, now)
     await scheduled
   }
 
   override async alarm(): Promise<void> {
     const room = this.store.read()
-    if (room === null || (room.phase !== 'question' && room.phase !== 'final')) {
+    if (room === null) {
       return
     }
     const now = Date.now()
-    if (now < room.deadline) {
-      // An old or retried alarm must not finish a newer question or expire a fresh final.
-      await this.ctx.storage.setAlarm(room.deadline)
+    const expiresAt = room.expiresAt ?? (await this.adopt(room, now))
+    if (isDue(room, expiresAt, now)) {
+      await this.onDeadline(room, expiresAt, now)
       return
     }
-    await this.onDeadline(room, now)
+    // An old or retried alarm must not finish a newer question or expire a fresh room.
+    await this.arm(room, expiresAt)
   }
 
-  private async onDeadline(room: RoomSnapshot, now: number): Promise<void> {
+  private async onDeadline(room: RoomSnapshot, expiresAt: number, now: number): Promise<void> {
+    if (room.phase !== 'final' && now >= expiresAt) {
+      await this.retire('game_not_found', 'this game is no longer available')
+      return
+    }
     if (room.phase === 'question') {
       await this.enter(room, 'reveal', now)
     } else if (room.phase === 'final') {
-      await this.ctx.blockConcurrencyWhile(async () => {
-        // Retire every socket, including authenticated hosts, before the code is reusable.
-        for (const socket of this.ctx.getWebSockets()) {
-          if (socket.readyState === WebSocket.OPEN) {
-            terminate(socket, 'game_finished', 'this game has expired')
-          }
-        }
-        // Do not cancel the durable retry before erasing the data.
-        await this.store.erase()
-        await this.ctx.storage.deleteAlarm()
-      })
+      await this.retire('game_finished', 'this game has expired')
     }
+  }
+
+  /** Closes every socket, including authenticated hosts, then releases the code. */
+  private async retire(code: ErrorCode, message: string): Promise<void> {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      for (const socket of this.ctx.getWebSockets()) {
+        if (socket.readyState === WebSocket.OPEN) {
+          terminate(socket, code, message)
+        }
+      }
+      // Do not cancel the durable retry before erasing the data.
+      await this.store.erase()
+      await this.ctx.storage.deleteAlarm()
+    })
+  }
+
+  /** Gives a room stored before expiry existed its first window and alarm. */
+  private async adopt(room: RoomSnapshot, now: number): Promise<number> {
+    const expiresAt = this.store.touch(now)
+    await this.arm(room, expiresAt)
+    return expiresAt
+  }
+
+  private async arm(room: RoomSnapshot, expiresAt: number): Promise<void> {
+    await this.ctx.storage.setAlarm(alarmAt(room, expiresAt))
   }
 
   private publish(
@@ -448,8 +493,20 @@ export class GameRoom extends DurableObject<ApiEnv> {
   }
 }
 
-function isDue(room: RoomSnapshot, now: number): boolean {
-  return (room.phase === 'question' || room.phase === 'final') && now >= room.deadline
+/** The next moment this room must wake: a question deadline or its expiry. */
+function alarmAt(room: RoomSnapshot, expiresAt: number): number {
+  if (room.phase === 'final') {
+    return room.deadline
+  }
+  return room.phase === 'question' ? Math.min(room.deadline, expiresAt) : expiresAt
+}
+
+function isExpired(room: RoomSnapshot, expiresAt: number, now: number): boolean {
+  return room.phase === 'final' ? now >= room.deadline : now >= expiresAt
+}
+
+function isDue(room: RoomSnapshot, expiresAt: number, now: number): boolean {
+  return isExpired(room, expiresAt, now) || (room.phase === 'question' && now >= room.deadline)
 }
 
 function decodeFrame(frame: string): ClientMessage | null {

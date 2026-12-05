@@ -8,6 +8,11 @@ export interface RoomSnapshot {
   readonly questionIndex: number
   /** Epoch ms: the question deadline or the final retention deadline. */
   readonly deadline: number
+  /**
+   * Epoch ms after which an unfinished room is released. Null only for rooms
+   * stored before expiry existed; the room adopts one on its next wake.
+   */
+  readonly expiresAt: number | null
 }
 
 export function questionAt(room: RoomSnapshot, index = room.questionIndex): QuizQuestion {
